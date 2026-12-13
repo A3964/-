@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gemini Boot Intro</title>
+  <style>
+    :root {
+      --bg: #0c091a;
+      --card: rgba(24, 18, 44, 0.78);
+      --border: rgba(167, 139, 250, 0.24);
+      --text: #f3f0ff;
+      --muted: #a699c6;
+      --accent: #8b5cf6;
+      --ok: #34d399;
+      --warn: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 16px;
+      background: radial-gradient(circle at 25% 0%, #24154a 0%, var(--bg) 62%);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      font-size: 13px; line-height: 1.5;
+    }
+    .wrap { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .header, .card {
+      padding: 14px; border-radius: 14px;
+      background: var(--card); border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+    }
+    .header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .card { display: flex; flex-direction: column; gap: 12px; }
+    .title { font-size: 15px; font-weight: 700; }
+    .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .badges { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+    .badge {
+      padding: 2px 8px; border-radius: 999px; font-size: 11px;
+      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); color: var(--muted);
+    }
+    .badge.ok { color: var(--ok); border-color: rgba(52,211,153,0.35); background: rgba(52,211,153,0.1); }
+    .badge.warn { color: var(--warn); border-color: rgba(251,191,36,0.35); background: rgba(251,191,36,0.1); }
+    .hero-banner {
+      position: relative; border-radius: 12px; padding: 14px;
+      background: radial-gradient(circle at 50% 45%, rgba(139,92,246,0.28), rgba(11,8,27,0.92) 72%);
+      border: 1px solid rgba(167,139,250,0.28);
+      display: flex; align-items: center; gap: 14px;
+    }
+    .hero-banner img { width: 84px; height: auto; filter: drop-shadow(0 4px 14px rgba(139,92,246,0.5)); }
+    .play-btn {
+      width: 100%; padding: 11px 14px; border-radius: 12px; cursor: pointer;
+      border: 1px solid rgba(125,211,252,0.45);
+      background: linear-gradient(90deg, rgba(56,189,248,0.26) 0%, rgba(139,92,246,0.36) 55%, rgba(244,114,182,0.28) 100%);
+      color: #ffffff; font-size: 13px; font-weight: 700; letter-spacing: 0.4px;
+      box-shadow: 0 6px 20px rgba(124,58,237,0.3);
+      transition: transform 140ms ease, filter 160ms ease;
+    }
+    .play-btn:hover { filter: brightness(1.14); transform: translateY(-1px); }
+    .card-title { font-size: 12px; font-weight: 600; color: #d8c8ff; letter-spacing: 0.5px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      padding: 6px 11px; border-radius: 999px; font-size: 12px; cursor: pointer;
+      background: rgba(255,255,255,0.05); color: var(--text);
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+    .chip.active { background: rgba(139,92,246,0.26); border-color: #a78bfa; color: #f5f3ff; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .slider-row { display: grid; grid-template-columns: 92px 1fr 48px; align-items: center; gap: 10px; }
+    .slider-row label, .field label { color: var(--muted); font-size: 12px; }
+    .slider-row .val { text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; color: #ddd2ff; }
+    input[type="range"] { width: 100%; accent-color: #a78bfa; cursor: pointer; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    input[type="text"] {
+      width: 100%; padding: 7px 10px; border-radius: 9px;
+      border: 1px solid rgba(167,139,250,0.28); background: rgba(10,7,22,0.72);
+      color: var(--text); font-size: 12px; outline: none;
+    }
+    input[type="text"]:focus { border-color: #a78bfa; }
+    .switch { position: relative; width: 42px; height: 24px; display: inline-block; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .switch span { position: absolute; inset: 0; border-radius: 999px; cursor: pointer; background: rgba(255,255,255,0.16); transition: 180ms; }
+    .switch span::before { content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; border-radius: 50%; background: #fff; transition: 180ms; }
+    .switch input:checked + span { background: #8b5cf6; }
+    .switch input:checked + span::before { transform: translateX(18px); }
+    .btn-row { display: flex; gap: 8px; }
+    .btn {
+      flex: 1; padding: 7px 10px; border-radius: 9px; cursor: pointer; font-size: 12px;
+      border: 1px solid var(--border); background: rgba(255,255,255,0.06); color: var(--text);
+    }
+    .btn:hover { background: rgba(139,92,246,0.22); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div>
+        <div class="title">Gemini Boot Intro</div>
+        <div class="sub">星海跃迁 · 四芒星爆发 · 小 Gemini 猫娘迎宾（100% 零改盘）</div>
+        <div class="badges">
+          <span id="badge-cdp" class="badge">CDP 连接中…</span>
+          <span id="badge-mode" class="badge">模式: --</span>
+        </div>
+      </div>
+      <label class="switch" title="开机动画总开关">
+        <input id="toggle-enabled" type="checkbox" checked />
+        <span></span>
+      </label>
+    </div>
+
+    <div class="card">
+      <div class="hero-banner">
+        <img id="hero-thumb" alt="Gemini Neko" />
+        <div style="flex:1">
+          <div style="font-weight:700;font-size:13px;color:#e9d5ff">四幕 60FPS 流星海与猫娘无缝落位</div>
+          <div class="sub" style="margin-top:4px">漫天浪漫流星雨 → 双子流星交汇绽放 → 小猫娘星环迎宾 → 化光回落无缝衔接输入栏像素猫娘。</div>
+        </div>
+      </div>
+      <button id="btn-play" class="play-btn">▶ 立即在 Antigravity 主窗口播放预览</button>
+    </div>
+
+    <div class="card">
+      <div class="card-title">开场模式</div>
+      <div class="chips" id="mode-chips"></div>
+      <div class="slider-row">
+        <label>动画总时长</label>
+        <input id="sl-dur" type="range" min="30" max="100" step="2" />
+        <span id="val-dur" class="val"></span>
+      </div>
+      <div class="row">
+        <span>星辉合成和弦音效</span>
+        <label class="switch"><input id="toggle-sound" type="checkbox" checked /><span></span></label>
+      </div>
+      <div class="slider-row">
+        <label>音效音量</label>
+        <input id="sl-vol" type="range" min="0" max="100" step="5" />
+        <span id="val-vol" class="val"></span>
+      </div>
+      <div class="row">
+        <span>允许 Esc / 点击跳过</span>
+        <label class="switch"><input id="toggle-skip" type="checkbox" checked /><span></span></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">个性化迎宾语 & 本地视频</div>
+      <div class="field">
+        <label>称呼（自动随早/午/晚/深夜生成迎宾语）</label>
+        <input id="inp-name" type="text" placeholder="你的称呼（例如：朋友 / Commander）" />
+      </div>
+      <div class="field">
+        <label>自定义固定迎宾语（留空则按当前时段自动问候）</label>
+        <input id="inp-greet" type="text" placeholder="留空自动问候…" />
+      </div>
+      <div class="field" id="video-field" style="display:none">
+        <label>本地 MP4 / WebM 视频绝对路径（自定义视频模式使用）</label>
+        <input id="inp-video" type="text" placeholder="例如：C:\Videos\intro.mp4 或 /Users/you/Movies/intro.mp4" />
+      </div>
+      <div class="btn-row">
+        <button id="btn-stop" class="btn">立即关闭画面</button>
+        <button id="btn-reset" class="btn">恢复默认</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/neko-hero-asset.js"></script>
+  <script>
+    const token = new URLSearchParams(location.search).get('token') || '';
+    const authHeaders = token ? { 'Content-Type': 'application/json', 'X-Sidecar-Token': token } : { 'Content-Type': 'application/json' };
+    if (window.__AGY_BOOT_NEKO_ASSET__?.dataUri) {
+      document.getElementById('hero-thumb').src = window.__AGY_BOOT_NEKO_ASSET__.dataUri;
+    }
+
+    const MODES = [
+      { id: 'cosmic-neko', label: '流星海 + 猫娘无缝落位' },
+      { id: 'star-flash', label: '极速四芒星快闪 (2.6s)' },
+      { id: 'custom-video', label: '本地 MP4 视频开场' },
+    ];
+    let cfg = null;
+    let rt = null;
+    let saveTimer = null;
+
+    function api(p, opts = {}) {
+      return fetch(p, { ...opts, headers: { ...authHeaders, ...(opts.headers || {}) } }).then((r) => r.json());
+    }
+
+    function patchCfg(patch) {
+      cfg = { ...cfg, ...patch };
+      render();
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(async () => {
+        const res = await api('/api/config', { method: 'POST', body: JSON.stringify(patch) });
+        if (res.ok) { cfg = res.config; rt = res.runtime; renderStatus(); }
+      }, 100);
+    }
+
+    function renderStatus() {
+      if (!rt) return;
+      const b = document.getElementById('badge-cdp');
+      b.textContent = rt.cdpConnected ? `CDP :${rt.cdpPort} 已就绪` : '等待 CDP 连接';
+      b.className = 'badge ' + (rt.cdpConnected ? 'ok' : 'warn');
+      const m = MODES.find((x) => x.id === cfg?.mode);
+      document.getElementById('badge-mode').textContent = '模式: ' + (m ? m.label : cfg?.mode);
+    }
+
+    function render() {
+      if (!cfg) return;
+      document.getElementById('toggle-enabled').checked = !!cfg.enabled;
+      document.getElementById('toggle-sound').checked = !!cfg.soundEnabled;
+      document.getElementById('toggle-skip').checked = cfg.skippable !== false;
+      document.getElementById('sl-dur').value = Math.round((cfg.durationSec || 6.4) * 10);
+      document.getElementById('val-dur').textContent = (cfg.durationSec || 6.4).toFixed(1) + 's';
+      document.getElementById('sl-vol').value = Math.round((cfg.soundVolume ?? 0.35) * 100);
+      document.getElementById('val-vol').textContent = Math.round((cfg.soundVolume ?? 0.35) * 100) + '%';
+      document.getElementById('inp-name').value = cfg.userName || '';
+      document.getElementById('inp-greet').value = cfg.customGreeting || '';
+      document.getElementById('inp-video').value = cfg.videoPath || '';
+      document.getElementById('video-field').style.display = cfg.mode === 'custom-video' ? 'flex' : 'none';
+
+      const wrap = document.getElementById('mode-chips');
+      wrap.innerHTML = '';
+      for (const m of MODES) {
+        const btn = document.createElement('button');
+        btn.className = 'chip' + (cfg.mode === m.id ? ' active' : '');
+        btn.textContent = m.label;
+        btn.onclick = () => patchCfg({ mode: m.id });
+        wrap.appendChild(btn);
+      }
+      renderStatus();
+    }
+
+    document.getElementById('toggle-enabled').onchange = (e) => patchCfg({ enabled: e.target.checked });
+    document.getElementById('toggle-sound').onchange = (e) => patchCfg({ soundEnabled: e.target.checked });
+    document.getElementById('toggle-skip').onchange = (e) => patchCfg({ skippable: e.target.checked });
+    document.getElementById('sl-dur').oninput = (e) => patchCfg({ durationSec: Number(e.target.value) / 10 });
+    document.getElementById('sl-vol').oninput = (e) => patchCfg({ soundVolume: Number(e.target.value) / 100 });
+    document.getElementById('inp-name').oninput = (e) => patchCfg({ userName: e.target.value });
+    document.getElementById('inp-greet').oninput = (e) => patchCfg({ customGreeting: e.target.value });
+    document.getElementById('inp-video').oninput = (e) => patchCfg({ videoPath: e.target.value });
+    document.getElementById('btn-play').onclick = () => api('/api/play', { method: 'POST' });
+    document.getElementById('btn-stop').onclick = () => api('/api/stop', { method: 'POST' });
+    document.getElementById('btn-reset').onclick = async () => {
+      const res = await api('/api/reset', { method: 'POST' });
+      if (res.ok) { cfg = res.config; rt = res.runtime; render(); }
+    };
+
+    async function load() {
+      const res = await api('/api/state');
+      if (res.ok) { cfg = res.config; rt = res.runtime; render(); }
+    }
+    load();
+    setInterval(async () => {
+      const res = await api('/api/state');
+      if (res.ok) { rt = res.runtime; renderStatus(); }
+    }, 3000);
+  </script>
+</body>
+</html>

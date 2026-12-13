@@ -1,0 +1,23 @@
+{
+  "command": "node",
+  "args": [
+    "main.mjs"
+  ],
+  "restart_policy": "on-failure",
+  "display_name": "Pixel Neko Composer",
+  "description": "Frosted glass Antigravity composer styling and state-aware pixel-art purple cat companion via passive CDP (zero app.asar modification).",
+  "has_web_ui": true,
+  "agent_permissions": {
+    "allows_user_interactions": false
+  },
+  "ui_config": {
+    "display_name": "Pixel Neko Composer",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "Pixel Neko Composer"
+      }
+    ]
+  }
+}

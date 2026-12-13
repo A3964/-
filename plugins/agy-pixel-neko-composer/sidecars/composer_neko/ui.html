@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pixel Neko Composer</title>
+  <style>
+    :root {
+      --bg: #0f0c1a;
+      --card: rgba(27, 21, 46, 0.72);
+      --border: rgba(186, 152, 255, 0.22);
+      --text: #f3effc;
+      --muted: #a699c2;
+      --accent: #9b72ff;
+      --accent-soft: rgba(155, 114, 255, 0.2);
+      --ok: #34d399;
+      --warn: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: radial-gradient(circle at 20% 0%, #241645 0%, var(--bg) 60%);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .header {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 12px 14px; border-radius: 14px;
+      background: var(--card); border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+    }
+    .title { font-size: 15px; font-weight: 700; letter-spacing: 0.2px; }
+    .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 8px; border-radius: 999px; font-size: 11px;
+      background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--muted);
+    }
+    .badge.ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.1); }
+    .badge.warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.1); }
+    .card {
+      padding: 14px; border-radius: 14px;
+      background: var(--card); border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .card-title { font-size: 12px; font-weight: 600; color: #d8c8ff; text-transform: uppercase; letter-spacing: 0.6px; }
+    .stage-preview {
+      position: relative;
+      height: 210px;
+      border-radius: 14px;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 22% 30%, rgba(56, 189, 248, 0.26), transparent 46%),
+        radial-gradient(circle at 78% 25%, rgba(192, 132, 252, 0.32), transparent 52%),
+        linear-gradient(135deg, #0b1024 0%, #1d1536 52%, #0e1c2e 100%);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 16px;
+    }
+    .mock-composer {
+      position: relative;
+      width: 100%;
+      height: 54px;
+      border-radius: 15px;
+      display: flex;
+      align-items: center;
+      padding: 0 14px;
+      color: rgba(243, 236, 255, 0.72);
+      font-size: 12px;
+      transition: all 200ms ease;
+    }
+    .mock-cat {
+      position: absolute;
+      bottom: calc(100% - 4px);
+      transform: translateX(-50%);
+      cursor: pointer;
+      filter: drop-shadow(0 3px 6px rgba(10, 6, 24, 0.55));
+    }
+    .mock-cat svg { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .slider-row { display: grid; grid-template-columns: 96px 1fr 44px; align-items: center; gap: 10px; }
+    .slider-row label { color: var(--muted); font-size: 12px; }
+    .slider-row .val { text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; color: #ddd2ff; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      padding: 5px 10px; border-radius: 999px; font-size: 12px; cursor: pointer;
+      background: rgba(255, 255, 255, 0.05); color: var(--text);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      transition: all 150ms ease;
+    }
+    .chip:hover { border-color: rgba(186, 152, 255, 0.5); }
+    .chip.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: #f3e8ff;
+      box-shadow: 0 0 12px rgba(155, 114, 255, 0.25);
+    }
+    .switch { position: relative; width: 42px; height: 24px; display: inline-block; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .switch span {
+      position: absolute; inset: 0; border-radius: 999px; cursor: pointer;
+      background: rgba(255, 255, 255, 0.16); transition: 180ms;
+    }
+    .switch span::before {
+      content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px;
+      border-radius: 50%; background: #fff; transition: 180ms;
+    }
+    .switch input:checked + span { background: var(--accent); }
+    .switch input:checked + span::before { transform: translateX(18px); }
+    .actions { display: flex; gap: 8px; }
+    .btn {
+      flex: 1; padding: 8px 10px; border-radius: 10px; cursor: pointer; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: rgba(155, 114, 255, 0.16); color: var(--text);
+    }
+    .btn:hover { background: rgba(155, 114, 255, 0.28); }
+    .btn.secondary { background: rgba(255, 255, 255, 0.05); color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div>
+        <div class="title">Pixel Neko Composer</div>
+        <div class="sub">透明毛玻璃输入栏 · 像素 Gemini 猫娘状态伴侣（100% 零改盘）</div>
+        <div class="badges">
+          <span id="badge-cdp" class="badge">CDP 连接中…</span>
+          <span id="badge-state" class="badge">状态: --</span>
+          <span id="badge-cockpit" class="badge">Cockpit: --</span>
+        </div>
+      </div>
+      <label class="switch" title="总开关（关闭即无痕还原）">
+        <input id="toggle-enabled" type="checkbox" checked />
+        <span></span>
+      </label>
+    </div>
+
+    <div class="card">
+      <div class="card-title">实时效果预览（点击小猫摸摸头）</div>
+      <div class="stage-preview">
+        <div id="mock-composer" class="mock-composer">
+          <span>输入指令，看像素紫猫实时切换动作…</span>
+          <div id="mock-cat" class="mock-cat"></div>
+        </div>
+      </div>
+      <div class="chips" id="preview-chips"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">透明毛玻璃输入栏</div>
+      <div class="chips" id="tint-chips"></div>
+      <div class="slider-row">
+        <label>玻璃透明度</label>
+        <input id="sl-opacity" type="range" min="8" max="75" step="1" />
+        <span id="val-opacity" class="val"></span>
+      </div>
+      <div class="slider-row">
+        <label>磨砂模糊度</label>
+        <input id="sl-blur" type="range" min="4" max="34" step="1" />
+        <span id="val-blur" class="val"></span>
+      </div>
+      <div class="slider-row">
+        <label>紫光描边</label>
+        <input id="sl-glow" type="range" min="0" max="100" step="5" />
+        <span id="val-glow" class="val"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">像素 Gemini 小猫娘</div>
+      <div class="row">
+        <span>显示输入栏上方 Gemini 猫娘</span>
+        <label class="switch"><input id="toggle-cat" type="checkbox" checked /><span></span></label>
+      </div>
+      <div class="row">
+        <span>显示输入栏上方流星雨特效</span>
+        <label class="switch"><input id="toggle-meteor" type="checkbox" checked /><span></span></label>
+      </div>
+      <div class="row">
+        <span>发消息触发许愿双流星爆发</span>
+        <label class="switch"><input id="toggle-wish" type="checkbox" checked /><span></span></label>
+      </div>
+      <div class="slider-row">
+        <label>流星雨亮度</label>
+        <input id="sl-meteor" type="range" min="20" max="120" step="5" />
+        <span id="val-meteor" class="val"></span>
+      </div>
+      <div class="row">
+        <span>显示迷你状态小气泡</span>
+        <label class="switch"><input id="toggle-tag" type="checkbox" checked /><span></span></label>
+      </div>
+      <div class="chips" id="palette-chips"></div>
+      <div class="slider-row">
+        <label>猫娘尺寸</label>
+        <input id="sl-scale" type="range" min="45" max="200" step="5" />
+        <span id="val-scale" class="val"></span>
+      </div>
+      <div class="slider-row">
+        <label>水平位置</label>
+        <input id="sl-posx" type="range" min="10" max="92" step="1" />
+        <span id="val-posx" class="val"></span>
+      </div>
+      <div class="actions">
+        <button id="btn-wish" class="btn">试放许愿双流星</button>
+        <button id="btn-pet" class="btn">摸摸主界面小猫</button>
+      </div>
+      <div class="actions">
+        <button id="btn-dock" class="btn secondary">回到输入栏顶边</button>
+        <button id="btn-reset" class="btn secondary">恢复默认</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/pixel-neko-art.js"></script>
+  <script>
+    const token = new URLSearchParams(location.search).get('token') || '';
+    const authHeaders = token ? { 'Content-Type': 'application/json', 'X-Sidecar-Token': token } : { 'Content-Type': 'application/json' };
+
+    const PREVIEW_MODES = [
+      { id: 'auto', label: '自动跟随' },
+      { id: 'idle', label: '待机' },
+      { id: 'drag', label: '拎起看全身' },
+      { id: 'typing', label: '陪打字' },
+      { id: 'thinking', label: '思考中' },
+      { id: 'working', label: '敲代码干活' },
+      { id: 'waiting', label: '等你确认' },
+      { id: 'done', label: '完工开心' },
+      { id: 'sleep', label: '打盹' },
+    ];
+    const TINT_MODES = [
+      { id: 'lavender-smoke', label: '淡紫烟熏玻璃' },
+      { id: 'ice-clear', label: '冰透纯玻璃' },
+      { id: 'midnight-glass', label: '暗夜深紫玻璃' },
+    ];
+    const FRAME_MAP = {
+      auto: ['idle_1', 'idle_2'],
+      idle: ['idle_1', 'idle_2'],
+      drag: ['drag_1', 'drag_2'],
+      typing: ['typing_1', 'typing_2'],
+      thinking: ['thinking_1', 'thinking_2'],
+      working: ['working_1', 'working_2'],
+      waiting: ['waiting_1', 'waiting_2'],
+      done: ['done_1', 'done_2'],
+      sleep: ['sleep_1', 'sleep_2'],
+    };
+
+    let cfg = null;
+    let runtime = null;
+    let previewFrame = 0;
+    let saveTimer = null;
+
+    function api(path, opts = {}) {
+      return fetch(path, { ...opts, headers: { ...authHeaders, ...(opts.headers || {}) } }).then((r) => r.json());
+    }
+
+    function schedulePatch(patch) {
+      cfg = { ...cfg, ...patch };
+      renderControls();
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(async () => {
+        const res = await api('/api/config', { method: 'POST', body: JSON.stringify(patch) });
+        if (res.ok) {
+          cfg = res.config;
+          runtime = res.runtime;
+          renderStatus();
+        }
+      }, 90);
+    }
+
+    function renderStatus() {
+      if (!runtime) return;
+      const cdp = document.getElementById('badge-cdp');
+      cdp.textContent = runtime.cdpConnected ? `CDP :${runtime.cdpPort} 已注入` : 'CDP 未连接';
+      cdp.className = 'badge ' + (runtime.cdpConnected ? 'ok' : 'warn');
+
+      const st = document.getElementById('badge-state');
+      st.textContent = '实时状态: ' + (runtime.hostState || 'idle');
+      st.className = 'badge ok';
+
+      const cp = document.getElementById('badge-cockpit');
+      cp.textContent = runtime.cockpitLinked ? 'Cockpit 联动中' : 'DOM 直读模式';
+      cp.className = 'badge ' + (runtime.cockpitLinked ? 'ok' : '');
+    }
+
+    function renderPreview() {
+      if (!cfg) return;
+      const box = document.getElementById('mock-composer');
+      const cat = document.getElementById('mock-cat');
+      const bgMap = {
+        'lavender-smoke': `rgba(24, 18, 42, ${cfg.glassOpacity})`,
+        'ice-clear': `rgba(18, 22, 34, ${cfg.glassOpacity})`,
+        'midnight-glass': `rgba(14, 11, 26, ${cfg.glassOpacity})`,
+      };
+      box.style.background = bgMap[cfg.tintPreset] || bgMap['lavender-smoke'];
+      box.style.backdropFilter = `blur(${cfg.glassBlur}px) saturate(${cfg.glassSaturate}%)`;
+      box.style.border = `1px solid rgba(188, 152, 255, ${(0.18 + cfg.borderGlow * 0.35).toFixed(2)})`;
+      box.style.boxShadow = `inset 0 1px 0 rgba(255,255,255,0.32), 0 8px 24px rgba(8,5,20,0.4)`;
+
+      cat.style.display = cfg.catEnabled && cfg.enabled ? 'block' : 'none';
+      cat.style.left = cfg.catPosX + '%';
+      const art = window.__AGY_PIXEL_NEKO_ART__;
+      const mode = cfg.previewState === 'auto' ? (runtime?.hostState || 'idle') : cfg.previewState;
+      const isFull = mode === 'drag';
+      const artW = art.WIDTH || 96;
+      const artH = isFull ? (art.FULL_HEIGHT || 134) : (art.HEIGHT || 88);
+      const previewScale = Math.min(cfg.catScale, isFull ? 1.0 : 1.25);
+      cat.style.width = Math.round(artW * previewScale) + 'px';
+      cat.style.height = Math.round(artH * previewScale) + 'px';
+      cat.style.bottom = isFull ? 'calc(100% - 36px)' : 'calc(100% - 1px)';
+
+      const sprites = art.buildPixelNekoSprites(cfg.catPalette);
+      const frames = FRAME_MAP[mode] || FRAME_MAP.idle;
+      cat.innerHTML = sprites[frames[previewFrame % frames.length]] || sprites.idle_1;
+    }
+
+    function renderControls() {
+      if (!cfg) return;
+      document.getElementById('toggle-enabled').checked = !!cfg.enabled;
+      document.getElementById('toggle-cat').checked = !!cfg.catEnabled;
+      document.getElementById('toggle-meteor').checked = cfg.meteorEnabled !== false;
+      document.getElementById('toggle-wish').checked = cfg.wishBurstEnabled !== false;
+      document.getElementById('toggle-tag').checked = !!cfg.showStatusTag;
+
+      document.getElementById('sl-meteor').value = Math.round((cfg.meteorIntensity ?? 0.8) * 100);
+      document.getElementById('val-meteor').textContent = Math.round((cfg.meteorIntensity ?? 0.8) * 100) + '%';
+
+      document.getElementById('sl-opacity').value = Math.round(cfg.glassOpacity * 100);
+      document.getElementById('val-opacity').textContent = Math.round(cfg.glassOpacity * 100) + '%';
+      document.getElementById('sl-blur').value = Math.round(cfg.glassBlur);
+      document.getElementById('val-blur').textContent = Math.round(cfg.glassBlur) + 'px';
+      document.getElementById('sl-glow').value = Math.round(cfg.borderGlow * 100);
+      document.getElementById('val-glow').textContent = Math.round(cfg.borderGlow * 100) + '%';
+      document.getElementById('sl-scale').value = Math.round(cfg.catScale * 100);
+      document.getElementById('val-scale').textContent = cfg.catScale.toFixed(2) + 'x';
+      document.getElementById('sl-posx').value = Math.round(cfg.catPosX);
+      document.getElementById('val-posx').textContent = Math.round(cfg.catPosX) + '%';
+
+      const prevWrap = document.getElementById('preview-chips');
+      prevWrap.innerHTML = '';
+      for (const m of PREVIEW_MODES) {
+        const b = document.createElement('button');
+        b.className = 'chip' + (cfg.previewState === m.id ? ' active' : '');
+        b.textContent = m.label;
+        b.onclick = () => schedulePatch({ previewState: m.id });
+        prevWrap.appendChild(b);
+      }
+
+      const tintWrap = document.getElementById('tint-chips');
+      tintWrap.innerHTML = '';
+      for (const t of TINT_MODES) {
+        const b = document.createElement('button');
+        b.className = 'chip' + (cfg.tintPreset === t.id ? ' active' : '');
+        b.textContent = t.label;
+        b.onclick = () => schedulePatch({ tintPreset: t.id });
+        tintWrap.appendChild(b);
+      }
+
+      const palWrap = document.getElementById('palette-chips');
+      palWrap.innerHTML = '';
+      const palettes = Object.values(window.__AGY_PIXEL_NEKO_ART__.PALETTES);
+      for (const p of palettes) {
+        const b = document.createElement('button');
+        b.className = 'chip' + (cfg.catPalette === p.id ? ' active' : '');
+        b.textContent = p.label;
+        b.onclick = () => schedulePatch({ catPalette: p.id });
+        palWrap.appendChild(b);
+      }
+
+      renderPreview();
+    }
+
+    document.getElementById('toggle-enabled').onchange = (e) => schedulePatch({ enabled: e.target.checked });
+    document.getElementById('toggle-cat').onchange = (e) => schedulePatch({ catEnabled: e.target.checked });
+    document.getElementById('toggle-meteor').onchange = (e) => schedulePatch({ meteorEnabled: e.target.checked });
+    document.getElementById('toggle-wish').onchange = (e) => schedulePatch({ wishBurstEnabled: e.target.checked });
+    document.getElementById('sl-meteor').oninput = (e) => schedulePatch({ meteorIntensity: Number(e.target.value) / 100 });
+    document.getElementById('toggle-tag').onchange = (e) => schedulePatch({ showStatusTag: e.target.checked });
+    document.getElementById('sl-opacity').oninput = (e) => schedulePatch({ glassOpacity: Number(e.target.value) / 100 });
+    document.getElementById('sl-blur').oninput = (e) => schedulePatch({ glassBlur: Number(e.target.value) });
+    document.getElementById('sl-glow').oninput = (e) => schedulePatch({ borderGlow: Number(e.target.value) / 100 });
+    document.getElementById('sl-scale').oninput = (e) => schedulePatch({ catScale: Number(e.target.value) / 100 });
+    document.getElementById('sl-posx').oninput = (e) => schedulePatch({ catPosX: Number(e.target.value) });
+    document.getElementById('mock-cat').onclick = () => api('/api/pet', { method: 'POST' });
+    document.getElementById('btn-wish').onclick = () => api('/api/wish-burst', { method: 'POST' });
+    document.getElementById('btn-pet').onclick = () => api('/api/pet', { method: 'POST' });
+    document.getElementById('btn-dock').onclick = () => schedulePatch({ catPosX: 82, catOffsetY: 0 });
+    document.getElementById('btn-reset').onclick = async () => {
+      const res = await api('/api/reset', { method: 'POST' });
+      if (res.ok) { cfg = res.config; runtime = res.runtime; renderControls(); renderStatus(); }
+    };
+
+    async function refresh() {
+      const res = await api('/api/state');
+      if (res.ok) {
+        if (!cfg) { cfg = res.config; renderControls(); }
+        runtime = res.runtime;
+        renderStatus();
+      }
+    }
+
+    refresh();
+    setInterval(() => { previewFrame++; renderPreview(); }, 380);
+    setInterval(refresh, 2500);
+  </script>
+</body>
+</html>
