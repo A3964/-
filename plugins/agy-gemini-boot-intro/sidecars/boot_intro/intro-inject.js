@@ -5,7 +5,7 @@
 (function agyGeminiBootIntroMain() {
   'use strict';
 
-  var VERSION = '3.1.1';
+  var VERSION = '3.2.0';
   var W = typeof window !== 'undefined' ? window : null;
   if (!W || !W.document) return { installed: false, reason: 'no-window' };
   if (W.top && W !== W.top) return { installed: false, reason: 'subframe' };
@@ -18,7 +18,7 @@
     enabled: true,
     mode: 'cosmic-neko', // 'cosmic-neko' | 'star-flash' | 'custom-video'
     durationSec: 6.4,    // 3.0 ~ 10.0
-    userName: '朋友',
+    userName: '阿饼',
     customGreeting: '',
     soundEnabled: true,
     soundVolume: 0.35,   // 0 ~ 1
@@ -59,7 +59,7 @@
   function resolveGreeting(cfg) {
     var custom = String(cfg.customGreeting || '').trim();
     if (custom) return custom;
-    var name = String(cfg.userName || '朋友').trim();
+    var name = String(cfg.userName || '阿饼').trim();
     var hr = new Date().getHours();
     if (hr >= 5 && hr < 11) return '早安，' + name + ' · 星海已就绪，今天也要元气满满';
     if (hr >= 11 && hr < 14) return '午安，' + name + ' · 吃饱大米继续开干吧';
@@ -403,7 +403,7 @@
       // Single unified GPU-composited Gemini Neko actor (welcomes in center, then glides straight to pixel neko!)
       '.hero-actor {',
       '  position: fixed; left: 0; top: 0; z-index: 6; pointer-events: none; opacity: 0;',
-      '  width: 246px; height: 225px; transform-origin: center center; will-change: transform, opacity;',
+      '  width: 248px; height: 250px; transform-origin: center center; will-change: transform, opacity;',
       '}',
       '.hero-actor .actor-halo {',
       '  position: absolute; inset: -42%; border-radius: 50%; pointer-events: none;',

@@ -11,14 +11,14 @@ import { evaluateOnTarget, findAntigravityTargets } from './cdp-client.mjs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const KERNEL_VERSION = '3.1.1';
-const ASSET_VERSION = '1.0.0';
+const KERNEL_VERSION = '3.2.0';
+const ASSET_VERSION = '2.0.0';
 
 const DEFAULT_CONFIG = Object.freeze({
   enabled: true,
   mode: 'cosmic-neko', // 'cosmic-neko' | 'star-flash' | 'custom-video'
   durationSec: 6.4,
-  userName: '朋友',
+  userName: '阿饼',
   customGreeting: '',
   soundEnabled: true,
   soundVolume: 0.35,

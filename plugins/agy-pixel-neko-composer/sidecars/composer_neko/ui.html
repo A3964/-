@@ -311,7 +311,7 @@
       const mode = cfg.previewState === 'auto' ? (runtime?.hostState || 'idle') : cfg.previewState;
       const isFull = mode === 'drag';
       const artW = art.WIDTH || 96;
-      const artH = isFull ? (art.FULL_HEIGHT || 134) : (art.HEIGHT || 88);
+      const artH = isFull ? (art.FULL_HEIGHT || 126) : (art.HEIGHT || 96);
       const previewScale = Math.min(cfg.catScale, isFull ? 1.0 : 1.25);
       cat.style.width = Math.round(artW * previewScale) + 'px';
       cat.style.height = Math.round(artH * previewScale) + 'px';

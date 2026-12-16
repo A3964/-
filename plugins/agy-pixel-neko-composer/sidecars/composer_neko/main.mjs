@@ -11,7 +11,7 @@ import { evaluateOnTarget, findAntigravityTargets } from './cdp-client.mjs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const KERNEL_VERSION = '4.3.0';
+const KERNEL_VERSION = '4.4.0';
 
 const DEFAULT_CONFIG = Object.freeze({
   enabled: true,

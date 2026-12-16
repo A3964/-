@@ -17,15 +17,21 @@
 
 ---
 
+### New Artwork Showcase (`composer v4.4.0` · `boot-intro v3.2.0`)
+
+<p align="center">
+  <img src="./assets/neko-v44-showcase.png" alt="New Gemini Neko Artwork & Lifted Kicking-Legs Animation" width="680" />
+</p>
+
 ## Included Plugins
 
-### 1. `agy-pixel-neko-composer` (`v4.3.0`)
+### 1. `agy-pixel-neko-composer` (`v4.4.0`)
 - **Frosted Glass Composer**: High-priority `backdrop-filter` glass styling with 3 presets (Lavender Smoke, Ice Clear, Midnight Glass) and state-aware glowing rims. Compatible with `agy-wallpaper-prism`.
-- **32-bit Pixel Gemini Neko Companion**: Embedded 17-frame pixel-art sprite set (`96×88` perched + `96×134` full-body lifted state) supporting 9 real-time states (`idle`, `sleep`, `typing`, `thinking`, `working`, `waiting`, `done`, `pet`, `drag`), free dragging with 22px magnetic rim snap, and double-click dock reset.
+- **32-bit Pixel Gemini Neko Companion**: Rebuilt 17-frame transparent pixel-art sprite set from the new full-body sitting artwork (`96×96` perched hugging-knees pose + `96×126` lifted dangling kicking-legs animation with black thigh-high socks) supporting 9 real-time states (`idle`, `sleep`, `typing`, `thinking`, `working`, `waiting`, `done`, `pet`, `drag`), free dragging with 22px magnetic rim snap, and double-click dock reset.
 - **Shadow DOM Starlight Meteor Shower & Send-Triggered Twin Wish Burst**: Isolated from external theme CSS resets; sending any message launches twin cyan-violet and rose-gold wish meteors, starlight sparks, rim aurora sweep, and a glowing ring around the neko.
 - **Built-in Aux Pane UI**: Port `18945` with live sliders and toggles.
 
-### 2. `agy-gemini-boot-intro` (`v3.1.1`)
+### 2. `agy-gemini-boot-intro` (`v3.2.0`)
 - **Zero-Canvas Pure-GPU Compositor Engine**: Runs entirely on the Chromium compositor thread (CSS Keyframes + WAAPI) with opaque occlusion culling during Acts 1–3 for buttery 60–165Hz smoothness and 0% idle overhead after teardown.
 - **4-Act Seamless Match-Cut Intro** (default `6.4s`, configurable `3.0s–10.0s`):
   1. Romantic meteor shower & converging twin silk hero comets;

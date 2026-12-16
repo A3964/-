@@ -4,7 +4,7 @@
 (function agyPixelNekoKernelMain() {
   'use strict';
 
-  var VERSION = '4.3.0';
+  var VERSION = '4.4.0';
   var W = typeof window !== 'undefined' ? window : null;
   if (!W || !W.document) return { installed: false, reason: 'no-window' };
   if (W.top && W !== W.top) return { installed: false, reason: 'subframe' };
@@ -184,8 +184,8 @@
     if (!stageEl) return;
     var art = W.__AGY_PIXEL_NEKO_ART__ || {};
     var artW = art.WIDTH || 96;
-    var halfH = art.HEIGHT || 88;
-    var fullH = art.FULL_HEIGHT || 134;
+    var halfH = art.HEIGHT || 96;
+    var fullH = art.FULL_HEIGHT || 126;
     var full = isFullBodyActive();
     var wPx = Math.round(artW * config.catScale);
     var hPx = Math.round((full ? fullH : halfH) * config.catScale);
@@ -215,7 +215,7 @@
     var focusBorderAlpha = (0.34 + glow * 0.42).toFixed(2);
     var glowAlpha = (0.10 + glow * 0.28).toFixed(2);
     var artW = (W.__AGY_PIXEL_NEKO_ART__ && W.__AGY_PIXEL_NEKO_ART__.WIDTH) || 96;
-    var artH = (W.__AGY_PIXEL_NEKO_ART__ && W.__AGY_PIXEL_NEKO_ART__.HEIGHT) || 88;
+    var artH = (W.__AGY_PIXEL_NEKO_ART__ && W.__AGY_PIXEL_NEKO_ART__.HEIGHT) || 96;
     var catW = Math.round(artW * config.catScale);
     var catH = Math.round(artH * config.catScale);
 
