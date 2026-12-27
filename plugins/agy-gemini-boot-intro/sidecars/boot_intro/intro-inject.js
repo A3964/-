@@ -234,7 +234,21 @@
     activeOverlay = null;
   }
 
+  function isAntigravityHostDocument() {
+    if (
+      doc.querySelector(
+        '#antigravity\\.agentSidePanelInputBox, [data-testid="agent-input-box"], [data-testid="conversation-view"], [data-agy-pixel-neko]'
+      )
+    ) {
+      return true;
+    }
+    return /antigravity/i.test(String(doc.title || ''));
+  }
+
   function play(rawConfig, opts) {
+    if (!isAntigravityHostDocument()) {
+      return { played: false, reason: 'not-antigravity-host' };
+    }
     var cfg = Object.assign({}, DEFAULT_CONFIG, rawConfig || {});
     var isPreview = Boolean(opts && opts.preview);
     if (!isPreview) {

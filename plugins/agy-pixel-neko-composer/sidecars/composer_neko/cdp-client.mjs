@@ -63,20 +63,30 @@ async function fetchLoopbackJson(url, timeoutMs = 2500) {
   }
 }
 
+export function filterAntigravityTargets(list) {
+  if (!Array.isArray(list)) return [];
+  const loopbackPages = list.filter((t) => {
+    if (!t || t.type !== 'page' || !t.webSocketDebuggerUrl) return false;
+    const u = String(t.url || '');
+    if (!/^https?:\/\/127\.0\.0\.1(?::|\/)/.test(u)) return false;
+    // Skip sidecar webview panels and devtools; only match main Antigravity conversation/hub windows
+    if (u.includes('/_sidecar/') || u.includes('sidecar://')) return false;
+    if (u.startsWith('devtools://') || u.startsWith('chrome-extension://')) return false;
+    return true;
+  });
+  if (loopbackPages.length === 0) return [];
+  // Prefer Antigravity host windows so embedded browser tabs opened to local 127.0.0.1 dev servers are excluded.
+  const hostTitled = loopbackPages.filter((t) => /antigravity/i.test(String(t.title || '')));
+  if (hostTitled.length > 0) return hostTitled;
+  return loopbackPages;
+}
+
 export async function findAntigravityTargets(extraPorts = []) {
   const ports = discoverCdpPorts(extraPorts);
   for (const port of ports) {
     try {
       const list = await fetchLoopbackJson(`http://127.0.0.1:${port}/json/list`, 2000);
-      if (!Array.isArray(list)) continue;
-      const pages = list.filter((t) => {
-        if (!t || t.type !== 'page' || !t.webSocketDebuggerUrl) return false;
-        const u = String(t.url || '');
-        if (!/^https?:\/\/127\.0\.0\.1(?::|\/)/.test(u)) return false;
-        // Skip sidecar webview panels; only match main Antigravity conversation/hub windows
-        if (u.includes('/_sidecar/') || u.includes('sidecar://')) return false;
-        return true;
-      });
+      const pages = filterAntigravityTargets(list);
       if (pages.length > 0) {
         return { ok: true, port, targets: pages };
       }
