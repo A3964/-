@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Gemini Boot Intro</title>
+  <title>Gemini Boot Intro · 8 AI 娘迎宾</title>
   <style>
     :root {
       --bg: #0c091a;
@@ -23,7 +23,7 @@
       font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
       font-size: 13px; line-height: 1.5;
     }
-    .wrap { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .wrap { max-width: 540px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
     .header, .card {
       padding: 14px; border-radius: 14px;
       background: var(--card); border: 1px solid var(--border);
@@ -46,7 +46,7 @@
       border: 1px solid rgba(167,139,250,0.28);
       display: flex; align-items: center; gap: 14px;
     }
-    .hero-banner img { width: 84px; height: auto; filter: drop-shadow(0 4px 14px rgba(139,92,246,0.5)); }
+    .hero-banner img { width: 88px; height: 88px; object-fit: contain; filter: drop-shadow(0 4px 14px rgba(139,92,246,0.5)); }
     .play-btn {
       width: 100%; padding: 11px 14px; border-radius: 12px; cursor: pointer;
       border: 1px solid rgba(125,211,252,0.45);
@@ -64,6 +64,25 @@
       border: 1px solid rgba(255,255,255,0.12);
     }
     .chip.active { background: rgba(139,92,246,0.26); border-color: #a78bfa; color: #f5f3ff; }
+    .char-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+    .char-card {
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+      padding: 8px 4px 6px; border-radius: 12px; cursor: pointer;
+      background: rgba(255,255,255,0.04); border: 1.5px solid rgba(255,255,255,0.10);
+      color: var(--text); transition: all 150ms ease;
+    }
+    .char-card:hover { background: rgba(255,255,255,0.09); transform: translateY(-1px); }
+    .char-card.active {
+      background: rgba(139,92,246,0.20);
+      border-color: var(--c-accent, #a78bfa);
+      box-shadow: 0 0 14px color-mix(in srgb, var(--c-accent, #a78bfa) 38%, transparent);
+    }
+    .char-card img { width: 56px; height: 56px; object-fit: contain; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.45)); }
+    .char-name { font-size: 11px; font-weight: 600; }
     .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     .slider-row { display: grid; grid-template-columns: 92px 1fr 48px; align-items: center; gap: 10px; }
     .slider-row label, .field label { color: var(--muted); font-size: 12px; }
@@ -94,8 +113,8 @@
   <div class="wrap">
     <div class="header">
       <div>
-        <div class="title">Gemini Boot Intro</div>
-        <div class="sub">星海跃迁 · 四芒星爆发 · 小 Gemini 猫娘迎宾（100% 零改盘）</div>
+        <div class="title">Gemini Boot Intro · 8 AI 娘迎宾</div>
+        <div class="sub">星海跃迁 · 四芒星爆发 · 8 位 AI 娘高清迎宾无缝落位（100% 零改盘）</div>
         <div class="badges">
           <span id="badge-cdp" class="badge">CDP 连接中…</span>
           <span id="badge-mode" class="badge">模式: --</span>
@@ -109,13 +128,19 @@
 
     <div class="card">
       <div class="hero-banner">
-        <img id="hero-thumb" alt="Gemini Neko" />
+        <img id="hero-thumb" alt="AI Girl Hero" />
         <div style="flex:1">
-          <div style="font-weight:700;font-size:13px;color:#e9d5ff">四幕 60FPS 流星海与猫娘无缝落位</div>
-          <div class="sub" style="margin-top:4px">漫天浪漫流星雨 → 双子流星交汇绽放 → 小猫娘星环迎宾 → 化光回落无缝衔接输入栏像素猫娘。</div>
+          <div id="hero-title" style="font-weight:700;font-size:13px;color:#e9d5ff">四幕 60FPS 流星海与 AI 娘无缝落位</div>
+          <div id="hero-desc" class="sub" style="margin-top:4px">漫天浪漫流星雨 → 双子流星交汇绽放 → 选定 AI 娘星环迎宾 → 化光飞向输入栏精准无缝衔接。</div>
         </div>
       </div>
       <button id="btn-play" class="play-btn">▶ 立即在 Antigravity 主窗口播放预览</button>
+    </div>
+
+    <div class="card">
+      <div class="card-title">迎宾 AI 娘角色选择</div>
+      <div class="chips" id="hero-mode-chips"></div>
+      <div class="char-grid" id="hero-char-grid"></div>
     </div>
 
     <div class="card">
@@ -145,7 +170,7 @@
       <div class="card-title">个性化迎宾语 & 本地视频</div>
       <div class="field">
         <label>称呼（自动随早/午/晚/深夜生成迎宾语）</label>
-        <input id="inp-name" type="text" placeholder="你的称呼（例如：朋友 / Commander）" />
+        <input id="inp-name" type="text" placeholder="阿饼" />
       </div>
       <div class="field">
         <label>自定义固定迎宾语（留空则按当前时段自动问候）</label>
@@ -153,7 +178,11 @@
       </div>
       <div class="field" id="video-field" style="display:none">
         <label>本地 MP4 / WebM 视频绝对路径（自定义视频模式使用）</label>
-        <input id="inp-video" type="text" placeholder="例如：C:\Videos\intro.mp4 或 /Users/you/Movies/intro.mp4" />
+        <input id="inp-video" type="text" placeholder="C:\path\to\your-intro.mp4" />
+        <div class="btn-row" style="margin-top:4px">
+          <button id="btn-rain" class="btn">填入《雨夜流萤》4K60</button>
+          <button id="btn-sunset" class="btn">填入《海边夕阳猫娘》</button>
+        </div>
       </div>
       <div class="btn-row">
         <button id="btn-stop" class="btn">立即关闭画面</button>
@@ -162,21 +191,19 @@
     </div>
   </div>
 
-  <script src="/neko-hero-asset.js"></script>
   <script>
     const token = new URLSearchParams(location.search).get('token') || '';
     const authHeaders = token ? { 'Content-Type': 'application/json', 'X-Sidecar-Token': token } : { 'Content-Type': 'application/json' };
-    if (window.__AGY_BOOT_NEKO_ASSET__?.dataUri) {
-      document.getElementById('hero-thumb').src = window.__AGY_BOOT_NEKO_ASSET__.dataUri;
-    }
 
     const MODES = [
-      { id: 'cosmic-neko', label: '流星海 + 猫娘无缝落位' },
+      { id: 'cosmic-neko', label: '流星海 + AI 娘无缝落位' },
       { id: 'star-flash', label: '极速四芒星快闪 (2.6s)' },
       { id: 'custom-video', label: '本地 MP4 视频开场' },
     ];
     let cfg = null;
     let rt = null;
+    let characters = [];
+    let composerLeadChar = 'gemini';
     let saveTimer = null;
 
     function api(p, opts = {}) {
@@ -189,7 +216,12 @@
       clearTimeout(saveTimer);
       saveTimer = setTimeout(async () => {
         const res = await api('/api/config', { method: 'POST', body: JSON.stringify(patch) });
-        if (res.ok) { cfg = res.config; rt = res.runtime; renderStatus(); }
+        if (res.ok) {
+          cfg = res.config;
+          rt = res.runtime;
+          if (res.composerLeadChar) composerLeadChar = res.composerLeadChar;
+          renderStatus();
+        }
       }, 100);
     }
 
@@ -200,6 +232,48 @@
       b.className = 'badge ' + (rt.cdpConnected ? 'ok' : 'warn');
       const m = MODES.find((x) => x.id === cfg?.mode);
       document.getElementById('badge-mode').textContent = '模式: ' + (m ? m.label : cfg?.mode);
+    }
+
+    function renderHeroSelector() {
+      if (!cfg) return;
+      const pref = cfg.heroCharacter || 'follow';
+      const resolvedId = pref === 'follow'
+        ? composerLeadChar
+        : (pref === 'random' ? (rt?.lastCharId || 'gemini') : pref);
+      const previewChar = characters.find((c) => c.id === resolvedId) || characters[0];
+      if (previewChar) {
+        document.getElementById('hero-thumb').src = previewChar.dataUri;
+        document.getElementById('hero-title').textContent = pref === 'random'
+          ? `随机迎宾模式 · 8 位 AI 娘轮番登场`
+          : `${previewChar.label} · 60FPS 星海跃迁无缝落位`;
+      }
+
+      const modeWrap = document.getElementById('hero-mode-chips');
+      modeWrap.innerHTML = '';
+      const specialModes = [
+        { id: 'follow', label: `跟随输入栏角色 (当前 ${composerLeadChar.toUpperCase()})` },
+        { id: 'random', label: '每次随机一位 AI 娘' },
+      ];
+      for (const sm of specialModes) {
+        const btn = document.createElement('button');
+        btn.className = 'chip' + (pref === sm.id ? ' active' : '');
+        btn.textContent = sm.label;
+        btn.onclick = () => patchCfg({ heroCharacter: sm.id });
+        modeWrap.appendChild(btn);
+      }
+
+      const grid = document.getElementById('hero-char-grid');
+      grid.innerHTML = '';
+      for (const ch of characters) {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'char-card' + (pref === ch.id ? ' active' : '');
+        card.style.setProperty('--c-accent', ch.accent || '#a78bfa');
+        card.innerHTML = `<img src="${ch.dataUri}" alt="${ch.name}" /><span class="char-name">${ch.name}</span>`;
+        card.title = ch.label;
+        card.onclick = () => patchCfg({ heroCharacter: ch.id });
+        grid.appendChild(card);
+      }
     }
 
     function render() {
@@ -225,6 +299,7 @@
         btn.onclick = () => patchCfg({ mode: m.id });
         wrap.appendChild(btn);
       }
+      renderHeroSelector();
       renderStatus();
     }
 
@@ -236,6 +311,8 @@
     document.getElementById('inp-name').oninput = (e) => patchCfg({ userName: e.target.value });
     document.getElementById('inp-greet').oninput = (e) => patchCfg({ customGreeting: e.target.value });
     document.getElementById('inp-video').oninput = (e) => patchCfg({ videoPath: e.target.value });
+    document.getElementById('btn-rain').onclick = () => patchCfg({ videoPath: 'C:\\Users\\Abing\\Desktop\\雨夜流萤_Veo精炼_4K60无缝循环(带雨声).mp4' });
+    document.getElementById('btn-sunset').onclick = () => patchCfg({ videoPath: 'C:\\Users\\Abing\\Desktop\\海边夕阳猫娘_v5三束真骨链与真闭眼_4K60无缝循环.mp4' });
     document.getElementById('btn-play').onclick = () => api('/api/play', { method: 'POST' });
     document.getElementById('btn-stop').onclick = () => api('/api/stop', { method: 'POST' });
     document.getElementById('btn-reset').onclick = async () => {
@@ -245,12 +322,22 @@
 
     async function load() {
       const res = await api('/api/state');
-      if (res.ok) { cfg = res.config; rt = res.runtime; render(); }
+      if (res.ok) {
+        cfg = res.config;
+        rt = res.runtime;
+        if (Array.isArray(res.characters)) characters = res.characters;
+        if (res.composerLeadChar) composerLeadChar = res.composerLeadChar;
+        render();
+      }
     }
     load();
     setInterval(async () => {
       const res = await api('/api/state');
-      if (res.ok) { rt = res.runtime; renderStatus(); }
+      if (res.ok) {
+        rt = res.runtime;
+        if (res.composerLeadChar) composerLeadChar = res.composerLeadChar;
+        renderStatus();
+      }
     }, 3000);
   </script>
 </body>

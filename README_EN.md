@@ -1,7 +1,7 @@
 # Antigravity Gemini Neko Suite
 
 > **100% Zero-Disk-Modification** visual customization plugin suite for Google Antigravity:  
-> Frosted Glass Composer + 32-bit Pixel Gemini Neko Companion + Starlight Meteor Shower + 140Hz Pure-GPU Meteor Boot Intro with Seamless Match-Cut Landing.
+> Frosted Glass Composer + **8 Selectable & Multi-Perch Pixel-Art AI Girl Companions** + Outfit-Faithful 4-Frame Physics Drag Animations + Signature Specials + 165Hz Pure-GPU Meteor Boot Intro.
 
 [简体中文说明](./README.md)
 
@@ -17,21 +17,23 @@
 
 ---
 
-### New Artwork Showcase (`composer v4.4.0` · `boot-intro v3.2.0`)
+### All 8 AI Girls Showcase (`composer v5.1.0` · `boot-intro v3.3.0`)
 
 <p align="center">
-  <img src="./assets/neko-v44-showcase.png" alt="New Gemini Neko Artwork & Lifted Kicking-Legs Animation" width="680" />
+  <img src="./assets/all8-v51-showcase.png" alt="8 AI Girls v5.1.0 AI-PRO Lifted Showcase" width="880" />
 </p>
 
 ## Included Plugins
 
-### 1. `agy-pixel-neko-composer` (`v4.4.0`)
+### 1. `agy-pixel-neko-composer` (`v5.1.0`)
 - **Frosted Glass Composer**: High-priority `backdrop-filter` glass styling with 3 presets (Lavender Smoke, Ice Clear, Midnight Glass) and state-aware glowing rims. Compatible with `agy-wallpaper-prism`.
-- **32-bit Pixel Gemini Neko Companion**: Rebuilt 17-frame transparent pixel-art sprite set from the new full-body sitting artwork (`96×96` perched hugging-knees pose + `96×126` lifted dangling kicking-legs animation with black thigh-high socks) supporting 9 real-time states (`idle`, `sleep`, `typing`, `thinking`, `working`, `waiting`, `done`, `pet`, `drag`), free dragging with 22px magnetic rim snap, and double-click dock reset.
-- **Shadow DOM Starlight Meteor Shower & Send-Triggered Twin Wish Burst**: Isolated from external theme CSS resets; sending any message launches twin cyan-violet and rose-gold wish meteors, starlight sparks, rim aurora sweep, and a glowing ring around the neko.
-- **Built-in Aux Pane UI**: Port `18945` with live sliders and toggles.
+- **8 Pixel-Art AI Girls & Multi-Perch Mode (166 Lossless WebP Frames)**: Includes **Gemini, DeepSeek, Claude, GPT, Grok, GLM, Qwen, and Kimi** loaded on demand. Switch freely via a 4×2 thumbnail selector or perch **1–8 AI girls simultaneously** along the composer rim with adjustable spacing.
+- **Signature Special Animations & Persona Dialogue Tags**: Each companion features custom pixel-art facial expressions, unique working props, persona status tags, and right-click / idle-triggered signature specials (DeepSeek rice basin, Claude safety red card, GPT gold compute coins, Grok battle-axe sparks, GLM grudge notebook +1, Qwen folding-fan petals, Kimi 1M-context flute notes).
+- **Outfit-Faithful AI-PRO 4-Frame Physics Drag**: Every companion expands to a `96×126` full-body lifted pose faithful to her original outfit with smooth 4-frame hip-aligned kicking legs and velocity-based pendulum inertia when dragged.
+- **Shadow DOM Starlight Meteor Shower & Send-Triggered Twin Wish Burst**: Isolated from external theme CSS resets; sending any message launches twin cyan-violet and rose-gold wish meteors, starlight sparks, and rim aurora sweep.
 
-### 2. `agy-gemini-boot-intro` (`v3.2.0`)
+### 2. `agy-gemini-boot-intro` (`v3.3.0`)
+- **8-Character Boot Welcome Sync**: Supports following your active composer companion (default), picking any of the 8 AI girls, or randomizing each launch, with matching brand accents, star-ring halos, and exact match-cut landing onto the composer.
 - **Zero-Canvas Pure-GPU Compositor Engine**: Runs entirely on the Chromium compositor thread (CSS Keyframes + WAAPI) with opaque occlusion culling during Acts 1–3 for buttery 60–165Hz smoothness and 0% idle overhead after teardown.
 - **4-Act Seamless Match-Cut Intro** (default `6.4s`, configurable `3.0s–10.0s`):
   1. Romantic meteor shower & converging twin silk hero comets;

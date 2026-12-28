@@ -5,7 +5,7 @@
 (function agyGeminiBootIntroMain() {
   'use strict';
 
-  var VERSION = '3.2.0';
+  var VERSION = '3.3.0';
   var W = typeof window !== 'undefined' ? window : null;
   if (!W || !W.document) return { installed: false, reason: 'no-window' };
   if (W.top && W !== W.top) return { installed: false, reason: 'subframe' };
@@ -157,15 +157,26 @@
     }
   }
 
-  function resolveLandingTarget(vw, vh) {
+  function resolveLandingTarget(vw, vh, targetCharId) {
     var stage = doc.getElementById('agy-pixel-neko-stage');
-    var body = stage ? stage.querySelector('.agy-neko-body') : null;
+    var actorEl = null;
+    var body = null;
+    if (stage) {
+      if (targetCharId) {
+        actorEl = stage.querySelector('.agy-neko-actor[data-char="' + targetCharId + '"]');
+        body = actorEl ? actorEl.querySelector('.agy-neko-body') : null;
+      }
+      if (!body) {
+        actorEl = stage.querySelector('.agy-neko-actor');
+        body = (actorEl ? actorEl.querySelector('.agy-neko-body') : null) || stage.querySelector('.agy-neko-body');
+      }
+    }
     if (stage && body) {
       var r = body.getBoundingClientRect();
       if (r.width >= 20 && r.height >= 20 && r.bottom > 0 && r.top < vh + 40) {
         return {
           hasPixelNeko: true,
-          stageEl: stage,
+          stageEl: actorEl || stage,
           cx: r.left + r.width * 0.5,
           cy: r.top + r.height * 0.5,
           width: r.width,
@@ -234,7 +245,28 @@
     activeOverlay = null;
   }
 
+  function isAntigravityHostDocument() {
+    if (
+      doc.querySelector(
+        '#antigravity\\.agentSidePanelInputBox, [data-testid="agent-input-box"], [data-testid="conversation-view"], [data-testid="composer-editor-container"], .monaco-workbench, [data-agy-pixel-neko]'
+      )
+    ) {
+      return true;
+    }
+    var hasElectronHost = Boolean(W.electronNative || W.electronUpdater || W.agyComputerPreview);
+    if (hasElectronHost) {
+      var title = String(doc.title || '').trim();
+      if (doc.getElementById('root') || /(?:^|\s[-–—·|]\s*)(?:antigravity|反重力)$/i.test(title)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function play(rawConfig, opts) {
+    if (!isAntigravityHostDocument()) {
+      return { played: false, reason: 'not-antigravity-host' };
+    }
     var cfg = Object.assign({}, DEFAULT_CONFIG, rawConfig || {});
     var isPreview = Boolean(opts && opts.preview);
     if (!isPreview) {
@@ -407,7 +439,7 @@
       '}',
       '.hero-actor .actor-halo {',
       '  position: absolute; inset: -42%; border-radius: 50%; pointer-events: none;',
-      '  background: radial-gradient(circle, rgba(125,211,252,0.34) 0%, rgba(244,114,182,0.14) 36%, transparent 64%);',
+      '  background: radial-gradient(circle, var(--hero-halo1, rgba(125,211,252,0.34)) 0%, var(--hero-halo2, rgba(244,114,182,0.14)) 36%, transparent 64%);',
       '}',
       '.hero-actor img {',
       '  position: relative; z-index: 1; width: 100%; height: 100%; object-fit: contain; display: block;',
@@ -618,16 +650,20 @@
       heroDecor.innerHTML = '<div class="hero-glow"></div><div class="orbit-ring"></div><div class="orbit-ring r2"></div>';
       center.appendChild(heroDecor);
 
+      var brandLabel = (heroAsset && heroAsset.brand) ? String(heroAsset.brand) : 'ANTIGRAVITY · GEMINI';
+      var brandStar1 = (heroAsset && heroAsset.accent) ? String(heroAsset.accent) : '#7DD3FC';
+      var brandStar2 = (heroAsset && heroAsset.accent2) ? String(heroAsset.accent2) : '#FDE68A';
       heroMeta = doc.createElement('div');
       heroMeta.className = 'hero-meta';
       heroMeta.innerHTML =
         '<div class="brand-row">' +
-          '<svg class="brand-star" viewBox="0 0 24 24"><path d="M12 1 C13 9 15 11 23 12 C15 13 13 15 12 23 C11 15 9 13 1 12 C9 11 11 9 12 1 Z" fill="#7DD3FC"/></svg>' +
-          '<span>ANTIGRAVITY · GEMINI</span>' +
-          '<svg class="brand-star" viewBox="0 0 24 24"><path d="M12 1 C13 9 15 11 23 12 C15 13 13 15 12 23 C11 15 9 13 1 12 C9 11 11 9 12 1 Z" fill="#FDE68A"/></svg>' +
+          '<svg class="brand-star" viewBox="0 0 24 24"><path d="M12 1 C13 9 15 11 23 12 C15 13 13 15 12 23 C11 15 9 13 1 12 C9 11 11 9 12 1 Z" fill="' + brandStar1 + '"/></svg>' +
+          '<span></span>' +
+          '<svg class="brand-star" viewBox="0 0 24 24"><path d="M12 1 C13 9 15 11 23 12 C15 13 13 15 12 23 C11 15 9 13 1 12 C9 11 11 9 12 1 Z" fill="' + brandStar2 + '"/></svg>' +
         '</div>' +
         '<div class="greeting"></div>' +
         '<div class="progress-track"><div class="progress-fill"></div></div>';
+      heroMeta.querySelector('.brand-row span').textContent = brandLabel;
       heroMeta.querySelector('.greeting').textContent = greeting;
       progFill = heroMeta.querySelector('.progress-fill');
       center.appendChild(heroMeta);
@@ -635,6 +671,12 @@
       if (heroAsset && heroAsset.dataUri) {
         heroActor = doc.createElement('div');
         heroActor.className = 'hero-actor';
+        if (heroAsset.accent) {
+          heroActor.style.setProperty('--hero-halo1', 'color-mix(in srgb, ' + heroAsset.accent + ' 42%, transparent)');
+        }
+        if (heroAsset.accent2) {
+          heroActor.style.setProperty('--hero-halo2', 'color-mix(in srgb, ' + heroAsset.accent2 + ' 20%, transparent)');
+        }
         heroActor.innerHTML = '<div class="actor-halo"></div>';
         var actorImg = doc.createElement('img');
         actorImg.decoding = 'sync';
@@ -646,8 +688,8 @@
       }
     }
 
-    // Measure live landing target before appending overlay
-    var preTarget = resolveLandingTarget(vw, vh);
+    // Measure live landing target before appending overlay (lands straight onto matching AI girl on composer!)
+    var preTarget = resolveLandingTarget(vw, vh, heroAsset && heroAsset.charId);
 
     doc.body.appendChild(host);
     activeOverlay = host;
@@ -838,7 +880,7 @@
           }
           meteorEls = [];
 
-          var target = resolveLandingTarget(vw, vh) || preTarget;
+          var target = resolveLandingTarget(vw, vh, heroAsset && heroAsset.charId) || preTarget;
           if (target.hasPixelNeko && target.stageEl) {
             hiddenNekoStageEl = target.stageEl;
             hiddenNekoStageEl.style.transition = 'none';

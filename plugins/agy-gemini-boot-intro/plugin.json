@@ -1,10 +1,10 @@
 {
   "name": "agy-gemini-boot-intro",
-  "displayName": "Gemini Boot Intro · 星海跃迁与猫娘迎宾开机动画",
-  "version": "3.2.0",
-  "description": "Zero-disk-modification 60FPS Gemini romantic meteor shower, twin-star convergence, and Gemini Neko Girl seamless landing boot animation into the composer pixel neko.",
+  "displayName": "Gemini Boot Intro · 8 AI 娘星海跃迁开机动画",
+  "version": "3.3.0",
+  "description": "Zero-disk-modification 60FPS romantic meteor shower, twin-star convergence, and 8 selectable AI girl companions (Gemini, Claude, DeepSeek, GPT, Grok, GLM, Qwen, Kimi) seamless landing boot animation into the composer.",
   "suggestedPrompts": [
-    "打开 Gemini Boot Intro 控制面板预览或定制开机动画",
-    "立即在主窗口播放一次 Gemini 星海跃迁开机动画"
+    "打开 Gemini Boot Intro 控制面板切换开机迎宾 AI 娘或立即预览动画",
+    "立即在主窗口播放一次星海跃迁与 AI 娘迎宾开机动画"
   ]
 }

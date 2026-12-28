@@ -1,22 +1,37 @@
-// Sidecar server & passive CDP boot animation controller for agy-gemini-boot-intro.
-// Zero external dependencies, zero app.asar writes, zero config.json writes, unified data/config.json.
+// Sidecar server & passive CDP boot animation controller for agy-gemini-boot-intro (v3.3.0).
+// Supports 8 AI girl hero characters (Gemini, Claude, DeepSeek, GPT, Grok, GLM, Qwen, Kimi),
+// automatic composer linkage ('follow'), and random character rotation ('random').
+// Zero external dependencies, zero app.asar writes, zero config.json writes.
 
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { evaluateOnTarget, findAntigravityTargets } from './cdp-client.mjs';
+import { evaluateOnTarget, findAntigravityTargets, verifyAntigravityHostTarget } from './cdp-client.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const KERNEL_VERSION = '3.2.0';
-const ASSET_VERSION = '2.0.0';
+const KERNEL_VERSION = '3.3.0';
+const ASSET_VERSION = '3.0.0';
+
+const HERO_SPECS = [
+  { id: 'gemini',   name: 'Gemini',   label: 'Gemini 猫娘',   brand: 'ANTIGRAVITY · GEMINI',   accent: '#a78bfa', accent2: '#38bdf8' },
+  { id: 'claude',   name: 'Claude',   label: 'Claude 娘',     brand: 'ANTIGRAVITY · CLAUDE',   accent: '#f97316', accent2: '#fbbf24' },
+  { id: 'deepseek', name: 'DeepSeek', label: 'DeepSeek 鲸娘', brand: 'ANTIGRAVITY · DEEPSEEK', accent: '#60a5fa', accent2: '#818cf8' },
+  { id: 'gpt',      name: 'GPT',      label: 'GPT 龙娘',      brand: 'ANTIGRAVITY · GPT',      accent: '#e2e8f0', accent2: '#94a3b8' },
+  { id: 'grok',     name: 'Grok',     label: 'Grok 战斧娘',   brand: 'ANTIGRAVITY · GROK',     accent: '#fbbf24', accent2: '#ef4444' },
+  { id: 'glm',      name: 'GLM',      label: 'GLM 狐耳娘',    brand: 'ANTIGRAVITY · GLM',      accent: '#3b82f6', accent2: '#6366f1' },
+  { id: 'qwen',     name: 'Qwen',     label: 'Qwen 折扇娘',   brand: 'ANTIGRAVITY · QWEN',     accent: '#8b5cf6', accent2: '#c084fc' },
+  { id: 'kimi',     name: 'Kimi',     label: 'Kimi 月笛娘',   brand: 'ANTIGRAVITY · KIMI',     accent: '#93c5fd', accent2: '#e0e7ff' },
+];
+const HERO_SPEC_MAP = new Map(HERO_SPECS.map((s) => [s.id, s]));
 
 const DEFAULT_CONFIG = Object.freeze({
   enabled: true,
   mode: 'cosmic-neko', // 'cosmic-neko' | 'star-flash' | 'custom-video'
+  heroCharacter: 'follow', // 'follow' | 'random' | 'gemini' | 'claude' | 'deepseek' | 'gpt' | 'grok' | 'glm' | 'qwen' | 'kimi'
   durationSec: 6.4,
   userName: '阿饼',
   customGreeting: '',
@@ -56,12 +71,84 @@ function resolveDataDir() {
 
 const DATA_DIR = resolveDataDir();
 const CONFIG_PATH = path.join(DATA_DIR, 'config.json');
-const ASSET_PATH = path.join(__dirname, 'neko-hero-asset.js');
+const COMPOSER_CONFIG_PATH = path.join(
+  os.homedir(),
+  '.gemini',
+  'antigravity',
+  'sidecar_data',
+  'agy-pixel-neko-composer',
+  'composer_neko',
+  'data',
+  'config.json'
+);
+const HEROES_DIR = path.join(__dirname, 'heroes');
 const KERNEL_PATH = path.join(__dirname, 'intro-inject.js');
 const UI_PATH = path.join(__dirname, 'ui.html');
 
 function readFresh(filePath) {
   return fs.readFileSync(filePath, 'utf8');
+}
+
+// Preload all 8 transparent WebP hero assets (~317 KB total) into memory for zero-latency playback
+const HERO_ASSETS = new Map();
+const HERO_SUMMARIES = [];
+for (const spec of HERO_SPECS) {
+  const fp = path.join(HEROES_DIR, `${spec.id}.webp`);
+  if (!fs.existsSync(fp)) continue;
+  try {
+    const b64 = fs.readFileSync(fp).toString('base64');
+    const dataUri = `data:image/webp;base64,${b64}`;
+    const asset = {
+      version: ASSET_VERSION,
+      charId: spec.id,
+      name: spec.name,
+      label: spec.label,
+      brand: spec.brand,
+      accent: spec.accent,
+      accent2: spec.accent2,
+      width: 368,
+      height: 368,
+      dataUri,
+    };
+    HERO_ASSETS.set(spec.id, asset);
+    HERO_SUMMARIES.push({
+      id: spec.id,
+      name: spec.name,
+      label: spec.label,
+      brand: spec.brand,
+      accent: spec.accent,
+      accent2: spec.accent2,
+      dataUri,
+    });
+  } catch {
+    // Ignore read error
+  }
+}
+
+function readComposerLeadChar() {
+  try {
+    if (fs.existsSync(COMPOSER_CONFIG_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(COMPOSER_CONFIG_PATH, 'utf8'));
+      const active = Array.isArray(parsed?.activeCharacters) ? parsed.activeCharacters : [];
+      const pick = active[0] || parsed?.characterId || 'gemini';
+      if (HERO_ASSETS.has(pick)) return pick;
+    }
+  } catch {}
+  return 'gemini';
+}
+
+function resolveHeroAsset(cfg) {
+  const pref = String(cfg?.heroCharacter || 'follow').trim();
+  let chosen = 'gemini';
+  if (pref === 'follow') {
+    chosen = readComposerLeadChar();
+  } else if (pref === 'random') {
+    const keys = Array.from(HERO_ASSETS.keys());
+    chosen = keys.length > 0 ? keys[Math.floor(Math.random() * keys.length)] : 'gemini';
+  } else if (HERO_ASSETS.has(pref)) {
+    chosen = pref;
+  }
+  return HERO_ASSETS.get(chosen) || HERO_ASSETS.get('gemini') || null;
 }
 
 let config = loadConfig();
@@ -70,6 +157,7 @@ const runtime = {
   cdpPort: null,
   targetCount: 0,
   lastPlayAt: 0,
+  lastCharId: 'gemini',
   lastError: '',
 };
 const seenAutoTargetIds = new Set();
@@ -105,10 +193,11 @@ function buildEffectivePlayConfig(cfg) {
 
 function buildEnsureAndPlayExpr(cfg, { preview = false } = {}) {
   const eff = buildEffectivePlayConfig(cfg);
-  const assetSource = readFresh(ASSET_PATH);
+  const hero = resolveHeroAsset(eff);
+  if (hero?.charId) runtime.lastCharId = hero.charId;
   const kernelSource = readFresh(KERNEL_PATH);
   return [
-    `if (!window.__AGY_BOOT_NEKO_ASSET__ || window.__AGY_BOOT_NEKO_ASSET__.version !== '${ASSET_VERSION}') { ${assetSource}\n}`,
+    `window.__AGY_BOOT_NEKO_ASSET__ = ${JSON.stringify(hero)};`,
     `if (!window.__agyBootIntro || window.__agyBootIntro.version !== '${KERNEL_VERSION}') { ${kernelSource}\n}`,
     `window.__agyBootIntro ? window.__agyBootIntro.play(${JSON.stringify(eff)}, { preview: ${Boolean(preview)} }) : { played: false }`,
   ].join('\n');
@@ -132,20 +221,35 @@ async function triggerBootIntro({ preview = false } = {}) {
   }
 
   const results = [];
+  let hasLoadingHost = false;
   for (const target of found.targets) {
-    // Never interrupt already-handled windows during background watch polling
     if (!preview && target.id && seenAutoTargetIds.has(target.id)) {
       continue;
     }
     try {
+      // Zero-mutation host check before injecting any hero asset or overlay script
+      const probe = await verifyAntigravityHostTarget(target.webSocketDebuggerUrl);
+      if (!probe.ok) {
+        if (probe.loading) hasLoadingHost = true;
+        results.push({ played: false, reason: probe.reason || 'not-antigravity-host' });
+        continue;
+      }
       const res = await evaluateOnTarget(target.webSocketDebuggerUrl, buildEnsureAndPlayExpr(config, { preview }));
       results.push(res);
-      if (target.id && !preview) seenAutoTargetIds.add(target.id);
+      const settledPlay = Boolean(
+        res?.played || res?.reason === 'already-played' || res?.reason === 'disabled'
+      );
+      if (target.id && !preview && settledPlay) seenAutoTargetIds.add(target.id);
       if (res?.played) runtime.lastPlayAt = Date.now();
       runtime.lastError = '';
     } catch (err) {
       runtime.lastError = String(err?.message || err);
     }
+  }
+  if (!preview && hasLoadingHost && config.enabled) {
+    setTimeout(() => {
+      if (config.enabled) void triggerBootIntro({ preview: false });
+    }, 800).unref();
   }
   return { ok: true, results, runtime };
 }
@@ -226,7 +330,7 @@ const server = http.createServer(async (req, res) => {
   const pathname = urlObj.pathname;
 
   if (pathname === '/health') {
-    return sendJson(res, 200, { ok: true, plugin: 'agy-gemini-boot-intro', version: KERNEL_VERSION });
+    return sendJson(res, 200, { ok: true, plugin: 'agy-gemini-boot-intro', version: KERNEL_VERSION, characters: HERO_SPECS.map((s) => s.id) });
   }
   if (pathname === '/' || pathname === '/index.html' || pathname === '/ui.html') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -234,8 +338,9 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (pathname === '/neko-hero-asset.js') {
+    const hero = resolveHeroAsset(config);
     res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end(readFresh(ASSET_PATH));
+    res.end(`window.__AGY_BOOT_NEKO_ASSET__ = ${JSON.stringify(hero)};\n`);
     return;
   }
   if (pathname === '/media/custom-intro') {
@@ -244,14 +349,21 @@ const server = http.createServer(async (req, res) => {
   if (pathname.startsWith('/api/')) {
     if (!isAuthorized(req, urlObj)) return sendJson(res, 401, { ok: false, error: 'Unauthorized' });
     if (req.method === 'GET' && pathname === '/api/state') {
-      return sendJson(res, 200, { ok: true, config, runtime, defaults: DEFAULT_CONFIG });
+      return sendJson(res, 200, {
+        ok: true,
+        config,
+        runtime,
+        defaults: DEFAULT_CONFIG,
+        composerLeadChar: readComposerLeadChar(),
+        characters: HERO_SUMMARIES,
+      });
     }
     if (req.method === 'POST' && pathname === '/api/config') {
       try {
         const body = await readJsonBody(req);
         saveConfig({ ...config, ...body });
         if (!config.enabled) await stopBootIntroOnTargets();
-        return sendJson(res, 200, { ok: true, config, runtime });
+        return sendJson(res, 200, { ok: true, config, runtime, composerLeadChar: readComposerLeadChar() });
       } catch (err) {
         return sendJson(res, 400, { ok: false, error: String(err?.message || err) });
       }
@@ -266,20 +378,18 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && pathname === '/api/reset') {
       saveConfig({ ...DEFAULT_CONFIG });
-      return sendJson(res, 200, { ok: true, config, runtime });
+      return sendJson(res, 200, { ok: true, config, runtime, composerLeadChar: readComposerLeadChar() });
     }
   }
   sendJson(res, 404, { ok: false, error: 'Not Found' });
 });
 
 server.listen(LISTEN_PORT, '127.0.0.1', () => {
-  // On fresh Antigravity window launch, play once automatically (skipped if already played in that window)
   if (config.enabled) {
     void triggerBootIntro({ preview: false });
   }
 });
 
-// Watch for newly opened Antigravity windows (plays once per new window, never repeats on active window)
 const watchTimer = setInterval(() => {
   if (config.enabled) {
     void triggerBootIntro({ preview: false });

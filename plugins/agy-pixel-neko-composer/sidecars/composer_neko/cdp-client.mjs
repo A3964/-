@@ -63,20 +63,75 @@ async function fetchLoopbackJson(url, timeoutMs = 2500) {
   }
 }
 
+const HOST_TITLE_RE = /(?:^|\s[-–—·|]\s*)(?:antigravity|反重力)\s*$/i;
+const HOST_URL_HINT_RE = /^https?:\/\/127\.0\.0\.1:\d+\/(?:c\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:[/?#]|$)|workbench\.html)/i;
+const SPLASH_TITLE_RE = /^(?:data:text\/html|loading\b|restarting|reconnecting|disconnected|正在加载|启动中|正在配置|正在重启)/i;
+
+function isLoopbackHostCandidate(t) {
+  if (!t || t.type !== 'page' || !t.webSocketDebuggerUrl) return false;
+  const u = String(t.url || '').trim();
+  if (!/^https?:\/\/127\.0\.0\.1(?::\d+)?(?:\/|$)/.test(u)) return false;
+  // Skip sidecar webview panels and browser internal pages
+  if (u.includes('/_sidecar/') || u.includes('sidecar://')) return false;
+  if (/^(?:devtools|chrome-extension|chrome|edge|plugin|about|data|blob):/i.test(u)) return false;
+  const title = String(t.title || '').trim();
+  if (SPLASH_TITLE_RE.test(title)) return false;
+  return true;
+}
+
+function isLikelyAntigravityHost(t) {
+  const u = String(t?.url || '').trim();
+  const title = String(t?.title || '').trim();
+  if (HOST_TITLE_RE.test(title)) return true;
+  if (HOST_URL_HINT_RE.test(u) || /monaco-workbench/i.test(u)) return true;
+  return false;
+}
+
+export function filterAntigravityTargets(list) {
+  if (!Array.isArray(list)) return [];
+  const loopbackPages = list.filter(isLoopbackHostCandidate);
+  if (loopbackPages.length === 0) return [];
+  // Strictly select Antigravity host windows; never fall back to arbitrary 127.0.0.1 browser tabs.
+  return loopbackPages.filter(isLikelyAntigravityHost);
+}
+
+// Compact zero-mutation read-only probe executed BEFORE injecting any composer kernel payload.
+export const ANTIGRAVITY_HOST_PROBE_EXPR = `(function(){
+  if (typeof window === 'undefined' || !window.document) return { ok: false, loading: false, reason: 'no-window' };
+  if (window.top && window !== window.top) return { ok: false, loading: false, reason: 'subframe' };
+  var doc = window.document;
+  var hasHostDom = Boolean(doc.querySelector(
+    '#antigravity\\\\.agentSidePanelInputBox, [data-testid="agent-input-box"], [data-testid="conversation-view"], [data-testid="composer-editor-container"], .monaco-workbench, [data-agy-pixel-neko]'
+  ));
+  if (hasHostDom) return { ok: true, loading: false, reason: 'host-dom' };
+  var hasElectronHost = Boolean(window.electronNative || window.electronUpdater || window.agyComputerPreview);
+  if (hasElectronHost) {
+    if (doc.readyState !== 'complete') return { ok: false, loading: true, reason: 'host-loading' };
+    var title = String(doc.title || '').trim();
+    var isAgyTitle = /(?:^|\\s[-–—·|]\\s*)(?:antigravity|反重力)$/i.test(title);
+    if (doc.getElementById('root') || isAgyTitle) {
+      return { ok: true, loading: false, reason: 'electron-host' };
+    }
+  }
+  return { ok: false, loading: false, reason: 'not-antigravity-host' };
+})()`;
+
+export async function verifyAntigravityHostTarget(wsUrl, timeoutMs = 2500) {
+  try {
+    const res = await evaluateOnTarget(wsUrl, ANTIGRAVITY_HOST_PROBE_EXPR, timeoutMs);
+    if (res && typeof res === 'object') return res;
+    return { ok: false, loading: false, reason: 'invalid-probe-result' };
+  } catch (err) {
+    return { ok: false, loading: false, reason: 'probe-error', error: String(err?.message || err) };
+  }
+}
+
 export async function findAntigravityTargets(extraPorts = []) {
   const ports = discoverCdpPorts(extraPorts);
   for (const port of ports) {
     try {
       const list = await fetchLoopbackJson(`http://127.0.0.1:${port}/json/list`, 2000);
-      if (!Array.isArray(list)) continue;
-      const pages = list.filter((t) => {
-        if (!t || t.type !== 'page' || !t.webSocketDebuggerUrl) return false;
-        const u = String(t.url || '');
-        if (!/^https?:\/\/127\.0\.0\.1(?::|\/)/.test(u)) return false;
-        // Skip sidecar webview panels; only match main Antigravity conversation/hub windows
-        if (u.includes('/_sidecar/') || u.includes('sidecar://')) return false;
-        return true;
-      });
+      const pages = filterAntigravityTargets(list);
       if (pages.length > 0) {
         return { ok: true, port, targets: pages };
       }

@@ -4,7 +4,7 @@
 (function agyPixelNekoKernelMain() {
   'use strict';
 
-  var VERSION = '4.4.0';
+  var VERSION = '5.1.0';
   var W = typeof window !== 'undefined' ? window : null;
   if (!W || !W.document) return { installed: false, reason: 'no-window' };
   if (W.top && W !== W.top) return { installed: false, reason: 'subframe' };
@@ -26,6 +26,11 @@
     glassSaturate: 165,           // 100 ~ 220 %
     borderGlow: 0.55,             // 0 ~ 1
     catEnabled: true,
+    characterId: 'gemini',
+    activeCharacters: ['gemini'],
+    multiMode: false,
+    groupSpread: 11,
+    charOffsets: {},
     catPalette: 'gemini-classic',
     catScale: 0.85,               // 0.45 ~ 2.0 (96x88 high-bit pixel art)
     catPosX: 82,                  // 4 ~ 96 % along composer top rim
@@ -67,7 +72,7 @@
 
   var STATE_META = {
     idle:     { tag: '待机中',   frames: ['idle_1', 'idle_2'],         intervalMs: 880, blinkFrame: 'idle_blink' },
-    drag:     { tag: '被拎起来啦!', frames: ['drag_1', 'drag_2'],      intervalMs: 210 },
+    drag:     { tag: '被拎起来啦!', frames: ['drag_1', 'drag_2', 'drag_3', 'drag_4'], intervalMs: 145 },
     sleep:    { tag: '打盹 zZ',  frames: ['sleep_1', 'sleep_2'],       intervalMs: 1150 },
     typing:   { tag: '看着你写', frames: ['typing_1', 'typing_2'],     intervalMs: 300 },
     thinking: { tag: '思考中…',  frames: ['thinking_1', 'thinking_2'], intervalMs: 560 },
@@ -75,6 +80,7 @@
     waiting:  { tag: '等你确认!', frames: ['waiting_1', 'waiting_2'],  intervalMs: 350 },
     done:     { tag: '搞定啦',   frames: ['done_1', 'done_2'],         intervalMs: 320 },
     pet:      { tag: '呼噜~',    frames: ['done_1', 'done_2'],         intervalMs: 250 },
+    special:  { tag: '招牌动作!', frames: ['special_1', 'special_2'],  intervalMs: 340 },
   };
 
   if (W[API_KEY] && typeof W[API_KEY].destroy === 'function') {
@@ -82,13 +88,9 @@
   }
 
   var config = Object.assign({}, DEFAULT_CONFIG);
-  var sprites = {};
-  var currentPalette = '';
   var currentState = 'idle';
-  var frameIdx = 0;
+  var frameTick = 0;
   var lastTickAt = 0;
-  var nextBlinkAt = Date.now() + 3400;
-  var blinkUntil = 0;
 
   var lastActivityAt = Date.now();
   var lastTypingAt = 0;
@@ -100,19 +102,28 @@
   var lastStreamGrowthAt = 0;
   var doneUntil = 0;
   var petUntil = 0;
+  var specialUntil = 0;
   var lastWishBurstAt = 0;
   var wishGlowTimer = null;
   var pendingSendCheckTimer = null;
 
-  // Interactive drag state (supports free dragging + automatic magnetic snap to composer rim)
+  // Per-character runtime actor states (supports 1..8 AI girls perched simultaneously!)
+  var actorMap = {}; // charId -> { id, el, bodyEl, tagEl, sprites, paletteId, petUntil, nextBlinkAt, blinkUntil, phase }
+  var actorOrder = [];
+
+  // Interactive drag state (independent per AI girl + magnetic snap to composer rim)
   var dragActive = false;
   var dragMoved = false;
   var dragPointerId = null;
+  var dragCharId = '';
   var dragStartClientX = 0;
   var dragStartClientY = 0;
   var dragStartPosX = 82;
   var dragStartOffsetY = 0;
   var dragHostWidth = 768;
+  var dragLastClientX = 0;
+  var dragLastMoveAt = 0;
+  var dragTiltDeg = 0;
   var pendingPositionSync = null;
 
   var externalSignal = {
@@ -125,8 +136,6 @@
   };
 
   var stageEl = null;
-  var spriteEl = null;
-  var tagEl = null;
   var meteorEl = null;
   var meteorAmbientEl = null;
   var meteorBurstLayerEl = null;
@@ -159,49 +168,132 @@
     next.catScale = clamp(next.catScale, 0.45, 2.2, DEFAULT_CONFIG.catScale);
     next.catPosX = clamp(next.catPosX, 4, 96, DEFAULT_CONFIG.catPosX);
     next.catOffsetY = clamp(next.catOffsetY, -520, 140, DEFAULT_CONFIG.catOffsetY);
+    next.groupSpread = clamp(next.groupSpread, 6, 22, DEFAULT_CONFIG.groupSpread);
     next.sleepAfterSec = clamp(next.sleepAfterSec, 15, 600, DEFAULT_CONFIG.sleepAfterSec);
+    if (!Array.isArray(next.activeCharacters) || next.activeCharacters.length === 0) {
+      next.activeCharacters = [next.characterId || 'gemini'];
+    } else {
+      var seen = {};
+      var cleaned = [];
+      for (var i = 0; i < next.activeCharacters.length; i++) {
+        var cid = String(next.activeCharacters[i] || '').trim();
+        if (cid && !seen[cid]) {
+          seen[cid] = true;
+          cleaned.push(cid);
+        }
+      }
+      next.activeCharacters = cleaned.length > 0 ? cleaned : ['gemini'];
+    }
+    next.characterId = next.activeCharacters[0];
+    next.multiMode = Boolean(next.multiMode || next.activeCharacters.length > 1);
+    if (!next.charOffsets || typeof next.charOffsets !== 'object' || Array.isArray(next.charOffsets)) {
+      next.charOffsets = {};
+    }
     if (!next.previewState || (next.previewState !== 'auto' && !STATE_META[next.previewState])) {
       next.previewState = 'auto';
     }
     config = next;
   }
 
+  function computeSlotPos(charId, idx, count) {
+    if (count <= 1) {
+      return {
+        posX: config.catPosX,
+        offsetY: config.catOffsetY || 0,
+      };
+    }
+    var custom = config.charOffsets && config.charOffsets[charId];
+    if (custom && Number.isFinite(Number(custom.posX))) {
+      return {
+        posX: clamp(custom.posX, 4, 96, 50),
+        offsetY: clamp(custom.offsetY, -520, 140, 0),
+      };
+    }
+    var maxSpan = 86;
+    var spread = Math.min(config.groupSpread || 11, maxSpan / Math.max(1, count - 1));
+    var totalSpan = spread * (count - 1);
+    // Anchor group smoothly around catPosX while keeping all girls neatly inside [7%, 93%]!
+    var startX = config.catPosX - totalSpan * 0.5;
+    if (startX < 7) startX = 7;
+    if (startX + totalSpan > 93) startX = 93 - totalSpan;
+    return {
+      posX: Number((startX + idx * spread).toFixed(2)),
+      offsetY: config.catOffsetY || 0,
+    };
+  }
+
   function ensureSprites() {
     var art = W.__AGY_PIXEL_NEKO_ART__;
-    if (!art || typeof art.buildPixelNekoSprites !== 'function') return;
+    if (!art || typeof art.buildCharacterSprites !== 'function') return;
     var palId = config.catPalette || 'gemini-classic';
-    if (palId !== currentPalette || !sprites.idle_1) {
-      sprites = art.buildPixelNekoSprites(palId);
-      currentPalette = palId;
+    var ids = Object.keys(actorMap);
+    for (var i = 0; i < ids.length; i++) {
+      var act = actorMap[ids[i]];
+      if (!act) continue;
+      if (act.paletteId !== palId || !act.sprites || !act.sprites.idle_1) {
+        act.sprites = art.buildCharacterSprites(act.id, palId);
+        act.paletteId = palId;
+      }
     }
   }
 
-  function isFullBodyActive() {
-    return currentState === 'drag';
+  function hasSpecialSprites(act) {
+    return Boolean(act && act.sprites && act.sprites.special_1);
+  }
+
+  function getActorState(act, now) {
+    if (dragActive && dragCharId === act.id) return 'drag';
+    if (config.previewState && config.previewState !== 'auto') {
+      if (config.previewState === 'special' && !hasSpecialSprites(act)) return 'pet';
+      return config.previewState;
+    }
+    if (now < (act.specialUntil || 0) || now < specialUntil) {
+      return hasSpecialSprites(act) ? 'special' : 'pet';
+    }
+    if (now < (act.petUntil || 0) || now < petUntil) return 'pet';
+    return currentState;
+  }
+
+  function applyActorPosition(act, idx, count) {
+    if (!act || !act.el || !act.bodyEl) return;
+    var art = W.__AGY_PIXEL_NEKO_ART__ || {};
+    var meta = typeof art.getCharacterMeta === 'function' ? art.getCharacterMeta(act.id) : { width: 96, height: 96, fullHeight: 96 };
+    var artW = meta.width || 96;
+    var halfH = meta.height || 96;
+    var fullH = meta.fullHeight || halfH;
+    var actState = getActorState(act, Date.now());
+    var full = actState === 'drag';
+    var wPx = Math.round(artW * config.catScale);
+    var hPx = Math.round((full ? fullH : halfH) * config.catScale);
+
+    act.bodyEl.style.width = wPx + 'px';
+    act.bodyEl.style.height = hPx + 'px';
+
+    var slot = computeSlotPos(act.id, idx, count);
+    act.el.style.left = slot.posX.toFixed(2) + '%';
+    var bodyDropComp = full ? Math.round((fullH - halfH) * config.catScale) : 0;
+    var isDraggingThis = (dragActive && dragCharId === act.id);
+    var lift = isDraggingThis ? -9 : 0;
+    var y = Math.round(slot.offsetY + bodyDropComp + lift);
+    act.el.style.transform = 'translateX(-50%) translateY(' + y + 'px)';
+    act.el.style.zIndex = isDraggingThis ? '45' : String(30 + idx);
+    if (isDraggingThis) {
+      act.bodyEl.style.setProperty('--drag-tilt', dragTiltDeg.toFixed(1) + 'deg');
+    } else if (act.bodyEl.style.getPropertyValue('--drag-tilt')) {
+      act.bodyEl.style.removeProperty('--drag-tilt');
+    }
   }
 
   function applyStagePosition() {
     if (!stageEl) return;
-    var art = W.__AGY_PIXEL_NEKO_ART__ || {};
-    var artW = art.WIDTH || 96;
-    var halfH = art.HEIGHT || 96;
-    var fullH = art.FULL_HEIGHT || 126;
-    var full = isFullBodyActive();
-    var wPx = Math.round(artW * config.catScale);
-    var hPx = Math.round((full ? fullH : halfH) * config.catScale);
-
-    if (spriteEl) {
-      spriteEl.style.width = wPx + 'px';
-      spriteEl.style.height = hPx + 'px';
+    var count = actorOrder.length;
+    for (var i = 0; i < count; i++) {
+      var act = actorMap[actorOrder[i]];
+      if (act) applyActorPosition(act, i, count);
     }
-    stageEl.style.left = config.catPosX.toFixed(2) + '%';
-    // Keep head anchored seamlessly when full body unfurls downward from behind the glass rim!
-    var bodyDropComp = full ? Math.round((fullH - halfH) * config.catScale) : 0;
-    var lift = dragActive ? -8 : 0;
-    var y = Math.round((config.catOffsetY || 0) + bodyDropComp + lift);
-    stageEl.style.transform = 'translateX(-50%) translateY(' + y + 'px)';
     if (meteorEl) {
-      meteorEl.style.setProperty('--neko-x', config.catPosX.toFixed(1) + '%');
+      var leadPos = count > 0 ? computeSlotPos(actorOrder[0], 0, count).posX : config.catPosX;
+      meteorEl.style.setProperty('--neko-x', leadPos.toFixed(1) + '%');
     }
   }
 
@@ -316,18 +408,28 @@
       '}',
       '#' + STAGE_ID + ' {',
       '  position: absolute !important;',
+      '  left: 0 !important;',
+      '  right: 0 !important;',
       '  bottom: calc(100% - 1px) !important;',
+      '  height: 0 !important;',
       '  z-index: 30 !important;',
       '  pointer-events: none !important;',
-      '  display: ' + (config.catEnabled ? 'flex' : 'none') + ' !important;',
-      '  flex-direction: column !important;',
-      '  align-items: center !important;',
+      '  overflow: visible !important;',
+      '  display: ' + (config.catEnabled ? 'block' : 'none') + ' !important;',
       '  user-select: none !important;',
       '  -webkit-user-select: none !important;',
+      '}',
+      '#' + STAGE_ID + ' .agy-neko-actor {',
+      '  position: absolute !important;',
+      '  bottom: 0 !important;',
+      '  display: flex !important;',
+      '  flex-direction: column !important;',
+      '  align-items: center !important;',
+      '  pointer-events: none !important;',
       '  touch-action: none !important;',
       '  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1) !important;',
       '}',
-      '#' + STAGE_ID + '[data-dragging="1"] {',
+      '#' + STAGE_ID + ' .agy-neko-actor[data-dragging="1"] {',
       '  transition: none !important;',
       '}',
       '#' + STAGE_ID + ' .agy-neko-body {',
@@ -339,7 +441,7 @@
       '  filter: drop-shadow(0 3px 6px rgba(14, 7, 32, 0.45)) !important;',
       '  transition: transform 160ms ease, filter 180ms ease !important;',
       '}',
-      '#' + STAGE_ID + '[data-dragging="1"] .agy-neko-body {',
+      '#' + STAGE_ID + ' .agy-neko-actor[data-dragging="1"] .agy-neko-body {',
       '  cursor: grabbing !important;',
       '  filter: drop-shadow(0 10px 14px rgba(14, 7, 32, 0.52)) !important;',
       '}',
@@ -357,26 +459,34 @@
       '  image-rendering: pixelated !important;',
       '  pointer-events: none !important;',
       '}',
-      '#' + STAGE_ID + '[data-state="working"] .agy-neko-body {',
+      '#' + STAGE_ID + ' .agy-neko-actor[data-state="working"] .agy-neko-body {',
       '  animation: agyNekoWorkBob 0.34s steps(2, end) infinite !important;',
       '}',
-      '#' + STAGE_ID + '[data-state="waiting"] .agy-neko-body {',
+      '#' + STAGE_ID + ' .agy-neko-actor[data-state="waiting"] .agy-neko-body {',
       '  animation: agyNekoAlertHop 0.72s ease-in-out infinite !important;',
       '}',
-      '#' + STAGE_ID + '[data-state="thinking"] .agy-neko-body {',
+      '#' + STAGE_ID + ' .agy-neko-actor[data-state="thinking"] .agy-neko-body {',
       '  animation: agyNekoThinkSway 2.2s ease-in-out infinite !important;',
       '}',
-      '#' + STAGE_ID + '[data-state="drag"] .agy-neko-body {',
-      '  animation: agyNekoDragSwing 0.42s ease-in-out infinite !important;',
+      '#' + STAGE_ID + ' .agy-neko-actor[data-state="drag"] .agy-neko-body {',
+      '  transform-origin: 50% 16% !important;',
+      '  animation: agyNekoDragSwing 0.56s ease-in-out infinite !important;',
       '}',
-      '#' + STAGE_ID + '[data-state="pet"] .agy-neko-body,',
-      '#' + STAGE_ID + '[data-state="done"] .agy-neko-body {',
+      '#' + STAGE_ID + ' .agy-neko-actor[data-dragging="1"] .agy-neko-body {',
+      '  transform-origin: 50% 14% !important;',
+      '  transform: rotate(var(--drag-tilt, 0deg)) scale(0.975, 1.035) !important;',
+      '  transition: transform 95ms cubic-bezier(0.22, 1, 0.36, 1) !important;',
+      '  animation: none !important;',
+      '}',
+      '#' + STAGE_ID + ' .agy-neko-actor[data-state="pet"] .agy-neko-body,',
+      '#' + STAGE_ID + ' .agy-neko-actor[data-state="special"] .agy-neko-body,',
+      '#' + STAGE_ID + ' .agy-neko-actor[data-state="done"] .agy-neko-body {',
       '  animation: agyNekoHappyBounce 0.62s ease-in-out infinite !important;',
       '}',
       '#' + STAGE_ID + ' .agy-neko-tag {',
       '  position: absolute !important;',
-      '  right: calc(100% + 4px) !important;',
-      '  bottom: 10px !important;',
+      '  bottom: calc(100% + 2px) !important;',
+      '  left: 50% !important;',
       '  padding: 2px 7px !important;',
       '  border-radius: 999px !important;',
       '  font-size: 10px !important;',
@@ -384,25 +494,26 @@
       '  font-family: ui-monospace, "Cascadia Mono", "Segoe UI", sans-serif !important;',
       '  white-space: nowrap !important;',
       '  color: rgba(243, 232, 255, 0.96) !important;',
-      '  background: rgba(26, 16, 48, 0.76) !important;',
-      '  border: 1px solid rgba(196, 160, 255, 0.38) !important;',
+      '  background: rgba(26, 16, 48, 0.78) !important;',
+      '  border: 1px solid var(--char-accent, rgba(196, 160, 255, 0.42)) !important;',
       '  backdrop-filter: blur(8px) !important;',
       '  -webkit-backdrop-filter: blur(8px) !important;',
       '  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25) !important;',
       '  pointer-events: none !important;',
       '  opacity: 0 !important;',
-      '  transform: translateY(2px) !important;',
+      '  transform: translate(-50%, 3px) !important;',
       '  transition: opacity 180ms ease, transform 180ms ease !important;',
       '}',
-      '#' + STAGE_ID + '[data-show-tag="1"][data-state="thinking"] .agy-neko-tag,',
-      '#' + STAGE_ID + '[data-show-tag="1"][data-state="working"] .agy-neko-tag,',
-      '#' + STAGE_ID + '[data-show-tag="1"][data-state="waiting"] .agy-neko-tag,',
-      '#' + STAGE_ID + '[data-show-tag="1"][data-state="done"] .agy-neko-tag,',
-      '#' + STAGE_ID + '[data-show-tag="1"][data-state="pet"] .agy-neko-tag,',
-      '#' + STAGE_ID + '[data-show-tag="1"][data-state="drag"] .agy-neko-tag,',
-      '#' + STAGE_ID + '[data-show-tag="1"]:hover .agy-neko-tag {',
+      '#' + STAGE_ID + '[data-show-tag="1"] .agy-neko-actor[data-lead="1"][data-state="thinking"] .agy-neko-tag,',
+      '#' + STAGE_ID + '[data-show-tag="1"] .agy-neko-actor[data-lead="1"][data-state="working"] .agy-neko-tag,',
+      '#' + STAGE_ID + '[data-show-tag="1"] .agy-neko-actor[data-lead="1"][data-state="waiting"] .agy-neko-tag,',
+      '#' + STAGE_ID + '[data-show-tag="1"] .agy-neko-actor[data-lead="1"][data-state="done"] .agy-neko-tag,',
+      '#' + STAGE_ID + '[data-show-tag="1"] .agy-neko-actor[data-state="pet"] .agy-neko-tag,',
+      '#' + STAGE_ID + '[data-show-tag="1"] .agy-neko-actor[data-state="special"] .agy-neko-tag,',
+      '#' + STAGE_ID + '[data-show-tag="1"] .agy-neko-actor[data-state="drag"] .agy-neko-tag,',
+      '#' + STAGE_ID + '[data-show-tag="1"] .agy-neko-actor:hover .agy-neko-tag {',
       '  opacity: 1 !important;',
-      '  transform: translateY(0) !important;',
+      '  transform: translate(-50%, 0) !important;',
       '}',
       '@keyframes agyNekoThinkRim {',
       '  0%, 100% { box-shadow: 0 12px 32px rgba(5, 3, 16, 0.38), 0 0 16px rgba(167, 139, 250, 0.18); }',
@@ -430,8 +541,8 @@
       '  50% { transform: rotate(-2.2deg) translateY(-1px); }',
       '}',
       '@keyframes agyNekoDragSwing {',
-      '  0%, 100% { transform: rotate(-4deg); }',
-      '  50% { transform: rotate(4deg); }',
+      '  0%, 100% { transform: rotate(-3.5deg) scale(0.985, 1.02); }',
+      '  50% { transform: rotate(3.5deg) scale(0.985, 1.02); }',
       '}',
       '@keyframes agyNekoHappyBounce {',
       '  0%, 100% { transform: translateY(0) scale(1); }',
@@ -493,82 +604,116 @@
     return doc.querySelector('[data-testid="agent-input-box"]');
   }
 
-  function onCatPointerDown(ev) {
+  function onActorPointerDown(charId, ev) {
     if (ev.button !== 0) return;
+    var act = actorMap[charId];
+    if (!act) return;
     ev.preventDefault();
     ev.stopPropagation();
     lastActivityAt = Date.now();
     dragPointerId = ev.pointerId;
+    dragCharId = charId;
     dragMoved = false;
     dragActive = false;
     dragStartClientX = ev.clientX;
     dragStartClientY = ev.clientY;
-    dragStartPosX = config.catPosX;
-    dragStartOffsetY = config.catOffsetY || 0;
+    dragLastClientX = ev.clientX;
+    dragLastMoveAt = Date.now();
+    dragTiltDeg = 0;
+    var idx = actorOrder.indexOf(charId);
+    var slot = computeSlotPos(charId, idx >= 0 ? idx : 0, actorOrder.length);
+    dragStartPosX = slot.posX;
+    dragStartOffsetY = slot.offsetY;
     var rect = mountedHost ? mountedHost.getBoundingClientRect() : null;
     dragHostWidth = (rect && rect.width > 80) ? rect.width : 768;
-    try { spriteEl.setPointerCapture(ev.pointerId); } catch (_) {}
+    try { act.bodyEl.setPointerCapture(ev.pointerId); } catch (_) {}
   }
 
-  function onCatPointerMove(ev) {
-    if (dragPointerId === null || ev.pointerId !== dragPointerId) return;
+  function onActorPointerMove(charId, ev) {
+    if (dragPointerId === null || ev.pointerId !== dragPointerId || dragCharId !== charId) return;
+    var act = actorMap[charId];
+    if (!act) return;
     var dx = ev.clientX - dragStartClientX;
     var dy = ev.clientY - dragStartClientY;
     if (!dragMoved && Math.hypot(dx, dy) >= 5) {
       dragMoved = true;
       dragActive = true;
-      if (stageEl) stageEl.setAttribute('data-dragging', '1');
-      currentState = 'drag';
-      frameIdx = 0;
-      lastTickAt = Date.now();
+      act.el.setAttribute('data-dragging', '1');
       renderCurrentFrame(true);
     }
     if (!dragActive) return;
 
-    var nextPosX = clamp(dragStartPosX + (dx / dragHostWidth) * 100, 4, 96, dragStartPosX);
+    var nowMove = Date.now();
+    var dt = Math.max(12, nowMove - dragLastMoveAt);
+    var vx = (ev.clientX - dragLastClientX) / dt; // px per ms
+    dragLastClientX = ev.clientX;
+    dragLastMoveAt = nowMove;
+    // Inertia pendulum tilt: moving right swings dangling legs trailing slightly to the left!
+    var targetTilt = clamp(-vx * 14.5, -13.5, 13.5, 0);
+    dragTiltDeg = dragTiltDeg * 0.55 + targetTilt * 0.45;
+
+    var nextPosX = Number(clamp(dragStartPosX + (dx / dragHostWidth) * 100, 4, 96, dragStartPosX).toFixed(1));
     var rawOffsetY = clamp(dragStartOffsetY + dy, -520, 140, 0);
-    // Gentle magnetic snap back to the glass composer rim when dragged within 18px vertically
     var nextOffsetY = Math.abs(rawOffsetY) <= 18 ? 0 : Math.round(rawOffsetY);
 
-    config.catPosX = Number(nextPosX.toFixed(1));
-    config.catOffsetY = nextOffsetY;
+    if (actorOrder.length <= 1) {
+      config.catPosX = nextPosX;
+      config.catOffsetY = nextOffsetY;
+    } else {
+      if (!config.charOffsets) config.charOffsets = {};
+      config.charOffsets[charId] = { posX: nextPosX, offsetY: nextOffsetY };
+    }
     applyStagePosition();
   }
 
-  function onCatPointerUp(ev) {
-    if (dragPointerId === null || ev.pointerId !== dragPointerId) return;
-    try { spriteEl.releasePointerCapture(ev.pointerId); } catch (_) {}
+  function onActorPointerUp(charId, ev) {
+    if (dragPointerId === null || ev.pointerId !== dragPointerId || dragCharId !== charId) return;
+    var act = actorMap[charId];
+    if (act) {
+      try { act.bodyEl.releasePointerCapture(ev.pointerId); } catch (_) {}
+    }
     dragPointerId = null;
 
     if (dragActive) {
       dragActive = false;
-      if (stageEl) stageEl.removeAttribute('data-dragging');
-      // Final magnetic snap within 22px of the top rim
-      if (Math.abs(config.catOffsetY || 0) <= 22) {
-        config.catOffsetY = 0;
+      dragCharId = '';
+      dragTiltDeg = 0;
+      if (act) act.el.removeAttribute('data-dragging');
+
+      if (actorOrder.length <= 1) {
+        if (Math.abs(config.catOffsetY || 0) <= 22) config.catOffsetY = 0;
+        pendingPositionSync = { catPosX: config.catPosX, catOffsetY: config.catOffsetY, ts: Date.now() };
+      } else {
+        var curOff = (config.charOffsets && config.charOffsets[charId]) || { posX: dragStartPosX, offsetY: 0 };
+        if (Math.abs(curOff.offsetY || 0) <= 22) curOff.offsetY = 0;
+        config.charOffsets[charId] = curOff;
+        var patchObj = {};
+        patchObj[charId] = curOff;
+        pendingPositionSync = { charOffsets: patchObj, ts: Date.now() };
       }
       applyStagePosition();
-      pendingPositionSync = {
-        catPosX: config.catPosX,
-        catOffsetY: config.catOffsetY,
-        ts: Date.now(),
-      };
-      // Brief happy bounce on landing
-      petUntil = Date.now() + 900;
-      stepState();
+      if (act) act.petUntil = Date.now() + 900;
+      renderCurrentFrame(true);
     } else {
-      triggerPet();
+      dragCharId = '';
+      triggerPet(charId);
     }
   }
 
-  function onCatDoubleClick(ev) {
+  function onActorDoubleClick(charId, ev) {
     ev.preventDefault();
     ev.stopPropagation();
-    config.catPosX = 82;
-    config.catOffsetY = 0;
+    if (actorOrder.length <= 1) {
+      config.catPosX = 82;
+      config.catOffsetY = 0;
+      pendingPositionSync = { catPosX: 82, catOffsetY: 0, ts: Date.now() };
+    } else {
+      config.charOffsets = {};
+      config.catOffsetY = 0;
+      pendingPositionSync = { resetOffsets: true, ts: Date.now() };
+    }
     applyStagePosition();
-    pendingPositionSync = { catPosX: 82, catOffsetY: 0, ts: Date.now() };
-    triggerPet();
+    triggerPet(charId);
   }
 
   function buildMeteorShowerElement() {
@@ -987,6 +1132,87 @@
     return true;
   }
 
+  function createActorElement(charId, idx) {
+    var art = W.__AGY_PIXEL_NEKO_ART__ || {};
+    var meta = typeof art.getCharacterMeta === 'function' ? art.getCharacterMeta(charId) : { name: charId, label: charId, accent: '#c4a0ff' };
+
+    var el = doc.createElement('div');
+    el.className = 'agy-neko-actor';
+    el.setAttribute('data-char', charId);
+    el.style.setProperty('--char-accent', meta.accent || 'rgba(196, 160, 255, 0.42)');
+
+    var tag = doc.createElement('div');
+    tag.className = 'agy-neko-tag';
+
+    var body = doc.createElement('div');
+    body.className = 'agy-neko-body';
+    body.title = (meta.label || charId) + ' · 左键摸摸头 · 右键秀招牌动作 · 按住单独拎起 · 双击整齐回栏顶';
+    body.addEventListener('pointerdown', function (e) { onActorPointerDown(charId, e); });
+    body.addEventListener('pointermove', function (e) { onActorPointerMove(charId, e); });
+    body.addEventListener('pointerup', function (e) { onActorPointerUp(charId, e); });
+    body.addEventListener('pointercancel', function (e) { onActorPointerUp(charId, e); });
+    body.addEventListener('dblclick', function (e) { onActorDoubleClick(charId, e); });
+    body.addEventListener('contextmenu', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      triggerSpecial(charId);
+    });
+
+    el.appendChild(tag);
+    el.appendChild(body);
+    return {
+      id: charId,
+      name: meta.name || charId,
+      el: el,
+      bodyEl: body,
+      tagEl: tag,
+      sprites: null,
+      paletteId: '',
+      petUntil: 0,
+      specialUntil: 0,
+      nextSpecialAt: Date.now() + 26000 + ((idx * 9700) % 19000),
+      phase: idx,
+      nextBlinkAt: Date.now() + 2600 + ((idx * 1130) % 2900),
+      blinkUntil: 0,
+    };
+  }
+
+  function syncActorsInStage() {
+    if (!stageEl) return;
+    var desired = config.activeCharacters || ['gemini'];
+    var desiredSet = {};
+    for (var i = 0; i < desired.length; i++) desiredSet[desired[i]] = true;
+
+    // Remove deselected actors
+    var existingIds = Object.keys(actorMap);
+    for (var j = 0; j < existingIds.length; j++) {
+      var eid = existingIds[j];
+      if (!desiredSet[eid]) {
+        var old = actorMap[eid];
+        if (old && old.el && old.el.parentNode) old.el.parentNode.removeChild(old.el);
+        delete actorMap[eid];
+      }
+    }
+
+    // Create / reorder selected actors
+    actorOrder = [];
+    for (var k = 0; k < desired.length; k++) {
+      var cid = desired[k];
+      var act = actorMap[cid];
+      if (!act) {
+        act = createActorElement(cid, k);
+        actorMap[cid] = act;
+      }
+      act.phase = k;
+      act.el.setAttribute('data-lead', k === 0 ? '1' : '0');
+      if (act.el.parentNode !== stageEl) {
+        stageEl.appendChild(act.el);
+      }
+      actorOrder.push(cid);
+    }
+    ensureSprites();
+  }
+
   function ensureStageMounted() {
     if (!config.enabled) {
       if (stageEl && stageEl.parentNode) stageEl.parentNode.removeChild(stageEl);
@@ -1013,11 +1239,7 @@
       mountedHost = host;
       return;
     }
-    if (stageEl && mountedHost === host && host.contains(stageEl)) {
-      stageEl.setAttribute('data-show-tag', config.showStatusTag ? '1' : '0');
-      applyStagePosition();
-      return;
-    }
+
     var stale = doc.getElementById(STAGE_ID);
     if (stale && stale !== stageEl) stale.remove();
 
@@ -1025,29 +1247,17 @@
       stageEl = doc.createElement('div');
       stageEl.id = STAGE_ID;
       stageEl.setAttribute('data-agy-pixel-neko-ui', '1');
-
-      tagEl = doc.createElement('div');
-      tagEl.className = 'agy-neko-tag';
-
-      spriteEl = doc.createElement('div');
-      spriteEl.className = 'agy-neko-body';
-      spriteEl.title = '点我摸摸头 · 按住可自由拖动 · 双击回到栏顶';
-      spriteEl.addEventListener('pointerdown', onCatPointerDown);
-      spriteEl.addEventListener('pointermove', onCatPointerMove);
-      spriteEl.addEventListener('pointerup', onCatPointerUp);
-      spriteEl.addEventListener('pointercancel', onCatPointerUp);
-      spriteEl.addEventListener('dblclick', onCatDoubleClick);
-
-      stageEl.appendChild(tagEl);
-      stageEl.appendChild(spriteEl);
     }
 
+    syncActorsInStage();
     stageEl.setAttribute('data-show-tag', config.showStatusTag ? '1' : '0');
     stageEl.setAttribute('data-state', currentState);
-    applyStagePosition();
-    renderCurrentFrame(true);
-    host.appendChild(stageEl);
+    if (!host.contains(stageEl)) {
+      host.appendChild(stageEl);
+    }
     mountedHost = host;
+    applyStagePosition();
+    renderCurrentFrame(false);
   }
 
   function detectDomApprovalPrompt() {
@@ -1084,9 +1294,6 @@
 
   function computeState() {
     var now = Date.now();
-    if (dragActive) {
-      return 'drag';
-    }
     if (config.previewState && config.previewState !== 'auto') {
       return config.previewState;
     }
@@ -1158,48 +1365,92 @@
   }
 
   function renderCurrentFrame(force) {
-    if (!spriteEl || !config.enabled || !config.catEnabled) return;
+    if (!stageEl || !config.enabled || !config.catEnabled) return;
     ensureSprites();
-    var meta = STATE_META[currentState] || STATE_META.idle;
     var now = Date.now();
-    var spriteKey = meta.frames[frameIdx % meta.frames.length];
+    var count = actorOrder.length;
+    var multi = count > 1;
 
-    if (currentState === 'idle' && meta.blinkFrame) {
-      if (now >= nextBlinkAt) {
-        blinkUntil = now + 170;
-        nextBlinkAt = now + 3000 + Math.floor(Math.random() * 2400);
+    for (var i = 0; i < count; i++) {
+      var act = actorMap[actorOrder[i]];
+      if (!act || !act.bodyEl) continue;
+      var st = getActorState(act, now);
+      var meta = STATE_META[st] || STATE_META.idle;
+      var spMap = act.sprites || {};
+      var effFrames = meta.frames;
+      if (st === 'drag' && !spMap.drag_3) {
+        effFrames = ['drag_1', 'drag_2'];
       }
-      if (now < blinkUntil) {
-        spriteKey = meta.blinkFrame;
+      var localIdx = (frameTick + act.phase) % effFrames.length;
+      var spriteKey = effFrames[localIdx];
+
+      if (st === 'idle' && hasSpecialSprites(act) && config.previewState === 'auto') {
+        if (now >= (act.nextSpecialAt || 0)) {
+          act.specialUntil = now + 3800;
+          act.nextSpecialAt = now + 30000 + Math.floor(Math.random() * 22000);
+          st = 'special';
+          meta = STATE_META.special;
+          localIdx = (frameTick + act.phase) % meta.frames.length;
+          spriteKey = meta.frames[localIdx];
+        }
       }
+
+      if (st === 'idle' && meta.blinkFrame) {
+        if (now >= act.nextBlinkAt) {
+          act.blinkUntil = now + 180;
+          act.nextBlinkAt = now + 3100 + Math.floor(Math.random() * 2600);
+        }
+        if (now < act.blinkUntil) {
+          spriteKey = meta.blinkFrame;
+        }
+      }
+
+      var svg = spMap[spriteKey] || spMap.idle_1 || '';
+      var cacheTag = act.id + ':' + spriteKey + ':' + act.paletteId;
+      if (force || act.bodyEl.__lastSpriteKey !== cacheTag) {
+        act.bodyEl.innerHTML = svg;
+        act.bodyEl.__lastSpriteKey = cacheTag;
+      }
+      var artMod = W.__AGY_PIXEL_NEKO_ART__ || {};
+      var cMeta = typeof artMod.getCharacterMeta === 'function' ? artMod.getCharacterMeta(act.id) : null;
+      var customTag = (cMeta && cMeta.tags && cMeta.tags[st]) ? cMeta.tags[st] : meta.tag;
+      var tagTxt = multi ? (act.name + ' · ' + customTag) : customTag;
+      if (act.tagEl && act.tagEl.textContent !== tagTxt) {
+        act.tagEl.textContent = tagTxt;
+      }
+      if (act.el.getAttribute('data-state') !== st) {
+        act.el.setAttribute('data-state', st);
+      }
+      applyActorPosition(act, i, count);
     }
 
-    var svg = sprites[spriteKey] || sprites.idle_1 || '';
-    if (force || spriteEl.__lastSpriteKey !== spriteKey + ':' + currentPalette) {
-      spriteEl.innerHTML = svg;
-      spriteEl.__lastSpriteKey = spriteKey + ':' + currentPalette;
-    }
-    if (tagEl && tagEl.textContent !== meta.tag) {
-      tagEl.textContent = meta.tag;
-    }
     if (stageEl) {
-      stageEl.setAttribute('data-state', currentState);
-      applyStagePosition();
+      stageEl.setAttribute('data-state', dragActive ? 'drag' : currentState);
     }
     if (config.enabled) {
-      doc.documentElement.setAttribute(STATE_ATTR, currentState);
+      doc.documentElement.setAttribute(STATE_ATTR, dragActive ? 'drag' : currentState);
     }
   }
 
   function stepAnimation() {
     if (destroyed || !config.enabled) return;
     var now = Date.now();
-    var meta = STATE_META[currentState] || STATE_META.idle;
+    // Gently decay drag inertia tilt back toward soft pendulum hover when pointer pauses mid-air!
+    if (dragActive && (now - dragLastMoveAt) > 65) {
+      var hoverSway = Math.sin(now / 150) * 3.4;
+      dragTiltDeg = dragTiltDeg * 0.72 + hoverSway * 0.28;
+      var dAct = actorMap[dragCharId];
+      if (dAct && dAct.bodyEl) {
+        dAct.bodyEl.style.setProperty('--drag-tilt', dragTiltDeg.toFixed(1) + 'deg');
+      }
+    }
+    var effState = dragActive ? 'drag' : currentState;
+    var meta = STATE_META[effState] || STATE_META.idle;
     if (now - lastTickAt >= meta.intervalMs) {
-      frameIdx = (frameIdx + 1) % meta.frames.length;
+      frameTick = (frameTick + 1) % 64;
       lastTickAt = now;
       renderCurrentFrame(false);
-    } else if (currentState === 'idle' && (now < blinkUntil || now >= nextBlinkAt)) {
+    } else if (effState === 'idle') {
       renderCurrentFrame(false);
     }
   }
@@ -1214,18 +1465,37 @@
     var next = computeState();
     if (next !== currentState) {
       currentState = next;
-      frameIdx = 0;
+      frameTick = 0;
       lastTickAt = Date.now();
       renderCurrentFrame(true);
     }
   }
 
-  function triggerPet() {
-    lastActivityAt = Date.now();
-    petUntil = Date.now() + 2600;
-    currentState = 'pet';
-    frameIdx = 0;
-    lastTickAt = Date.now();
+  function triggerPet(charId) {
+    var now = Date.now();
+    lastActivityAt = now;
+    if (charId && actorMap[charId]) {
+      actorMap[charId].petUntil = now + 2600;
+    } else {
+      petUntil = now + 2600;
+      currentState = 'pet';
+    }
+    frameTick = 0;
+    lastTickAt = now;
+    renderCurrentFrame(true);
+  }
+
+  function triggerSpecial(charId) {
+    var now = Date.now();
+    lastActivityAt = now;
+    if (charId && actorMap[charId]) {
+      actorMap[charId].specialUntil = now + 4200;
+      actorMap[charId].nextSpecialAt = now + 32000 + Math.floor(Math.random() * 20000);
+    } else {
+      specialUntil = now + 4200;
+    }
+    frameTick = 0;
+    lastTickAt = now;
     renderCurrentFrame(true);
   }
 
@@ -1429,8 +1699,8 @@
     doc.documentElement.removeAttribute(STATE_ATTR);
     doc.documentElement.removeAttribute(TINT_ATTR);
     stageEl = null;
-    spriteEl = null;
-    tagEl = null;
+    actorMap = {};
+    actorOrder = [];
     meteorEl = null;
     meteorAmbientEl = null;
     meteorBurstLayerEl = null;
@@ -1444,6 +1714,7 @@
     applyConfig: applyConfig,
     setExternalSignal: setExternalSignal,
     triggerPet: triggerPet,
+    triggerSpecial: triggerSpecial,
     triggerWishBurst: triggerWishBurst,
     status: getStatus,
     destroy: destroy,
